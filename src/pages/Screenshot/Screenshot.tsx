@@ -30,7 +30,7 @@ const MOVE_ACCELERATION = 0.85;
 
 function Screenshot() {
   const { imageData, setImageData, cancelCurrentAction, mouseEventHandler, selectedBox } = useScreenshotOverlayStateInner;
-  const { refresh: refreshOverlayDefaults } = useOverlayDefaultsState;
+  const { setCaptureOverrides } = useOverlayDefaultsState;
   const mouseMovement = { x: 0, y: 0 };
   let movementTimer: ReturnType<typeof setTimeout> | undefined;
   let movementInterval = MOVE_START_INTERVAL_MS;
@@ -82,8 +82,8 @@ function Screenshot() {
     document.body.style.background = "transparent";
 
     getCurrentWebviewWindow().listen("screenshot://data", (event: TauriEvent<Data>) => {
+      setCaptureOverrides(event.payload.overlayDefaults ?? null);
       setImageData(event.payload);
-      refreshOverlayDefaults();
     });
   })
 

@@ -18,7 +18,7 @@ use crate::{
         window::{WindowBounds, WindowInfo, calculate_visible_bounds, window_coverage_tags},
     },
     screenshot_window::{WindowManager, manager_trait::ScreenshotWindowManager},
-    settings_manager::shortcuts::CaptureTarget,
+    settings_manager::{shortcuts::CaptureTarget, workflow::CaptureExecutionContext},
 };
 
 #[tauri::command]
@@ -29,13 +29,17 @@ pub async fn full_screenshot(
     settings_handle: State<'_, SettingsHandler>,
     app_handle: AppHandle,
 ) -> Result<(), EncodeError> {
+    let context = {
+        let settings = settings_handle.read().await;
+        CaptureExecutionContext::resolve(&settings, None, None, false)
+    };
     take_screenshot(
         window_handler.inner(),
         screenshot_manager.inner(),
         history_store.inner(),
-        settings_handle.inner(),
         &app_handle,
         None,
+        context,
     )
     .await
 }
@@ -49,7 +53,13 @@ pub async fn start_region_pick(
     window_handler: State<'_, ScreenshotWindowHandler>,
     app_handle: AppHandle,
 ) -> Result<(), ()> {
-    show_live_overlay(window_handler.inner(), &app_handle, OverlayMode::PickRegion).await
+    show_live_overlay(
+        window_handler.inner(),
+        &app_handle,
+        OverlayMode::PickRegion,
+        None,
+    )
+    .await
 }
 
 /// Shows the overlay in record mode: the same live region selection as a
@@ -57,16 +67,28 @@ pub async fn start_region_pick(
 #[tauri::command]
 pub async fn record_screen(
     window_handler: State<'_, ScreenshotWindowHandler>,
+    settings_handle: State<'_, SettingsHandler>,
     app_handle: AppHandle,
 ) -> Result<(), ()> {
-    open_record_overlay(window_handler.inner(), &app_handle).await
+    let context = {
+        let settings = settings_handle.read().await;
+        CaptureExecutionContext::resolve(&settings, None, None, false)
+    };
+    open_record_overlay(window_handler.inner(), &app_handle, context).await
 }
 
 pub async fn open_record_overlay(
     window_handler: &ScreenshotWindowHandler,
     app_handle: &AppHandle,
+    context: CaptureExecutionContext,
 ) -> Result<(), ()> {
-    show_live_overlay(window_handler, app_handle, OverlayMode::Record).await
+    show_live_overlay(
+        window_handler,
+        app_handle,
+        OverlayMode::Record,
+        Some(context),
+    )
+    .await
 }
 
 /// Shows the overlay in scroll-capture mode: the same live region selection as
@@ -74,16 +96,28 @@ pub async fn open_record_overlay(
 #[tauri::command]
 pub async fn scrolling_capture_screen(
     window_handler: State<'_, ScreenshotWindowHandler>,
+    settings_handle: State<'_, SettingsHandler>,
     app_handle: AppHandle,
 ) -> Result<(), ()> {
-    open_scroll_capture_overlay(window_handler.inner(), &app_handle).await
+    let context = {
+        let settings = settings_handle.read().await;
+        CaptureExecutionContext::resolve(&settings, None, None, false)
+    };
+    open_scroll_capture_overlay(window_handler.inner(), &app_handle, context).await
 }
 
 pub async fn open_scroll_capture_overlay(
     window_handler: &ScreenshotWindowHandler,
     app_handle: &AppHandle,
+    context: CaptureExecutionContext,
 ) -> Result<(), ()> {
-    show_live_overlay(window_handler, app_handle, OverlayMode::ScrollCapture).await
+    show_live_overlay(
+        window_handler,
+        app_handle,
+        OverlayMode::ScrollCapture,
+        Some(context),
+    )
+    .await
 }
 
 enum OverlayMode {
@@ -98,6 +132,7 @@ async fn show_live_overlay(
     window_handler: &ScreenshotWindowHandler,
     app_handle: &AppHandle,
     mode: OverlayMode,
+    context: Option<CaptureExecutionContext>,
 ) -> Result<(), ()> {
     let window_handler = window_handler.read().await;
     let Some(webview) = window_handler.deref() else {
@@ -125,6 +160,15 @@ async fn show_live_overlay(
         pick_region: matches!(mode, OverlayMode::PickRegion),
         record: matches!(mode, OverlayMode::Record),
         scroll_capture: matches!(mode, OverlayMode::ScrollCapture),
+        workflow_id: context
+            .as_ref()
+            .and_then(|context| context.workflow_id.clone()),
+        overlay_defaults: context
+            .as_ref()
+            .map(|context| context.overlay_defaults.clone()),
+        scrolling_capture_settings: context
+            .as_ref()
+            .map(|context| context.scrolling_capture.clone()),
         monitor_positions: webview
             .monitor_positions
             .iter()
@@ -359,6 +403,12 @@ pub(crate) struct Data {
     /// When true the overlay picks a region live (like `pick_region`) and
     /// starts a scrolling capture of it on selection.
     pub scroll_capture: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlay_defaults: Option<crate::settings_manager::OverlayDefaultOverrides>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrolling_capture_settings: Option<crate::scrolling_capture::ScrollingCaptureSettings>,
 }
 
 /// Absolute virtual-desktop rectangle chosen by the region picker, reported to
@@ -377,12 +427,12 @@ pub async fn take_screenshot(
     window_handler: &ScreenshotWindowHandler,
     screenshot_manager: &ScreenshotManagerHandler,
     history_store: &HistoryStoreHandler,
-    settings_handle: &SettingsHandler,
     app_handle: &AppHandle,
     capture_target: Option<CaptureTarget>,
+    context: CaptureExecutionContext,
 ) -> Result<(), EncodeError> {
     if let Some(target) = capture_target {
-        return instant_capture(target, history_store, settings_handle, app_handle).await;
+        return instant_capture(target, history_store, app_handle, context).await;
     }
 
     let window_handler = window_handler.read().await;
@@ -412,9 +462,10 @@ pub async fn take_screenshot(
                 let windows = calculate_visible_bounds(windows);
 
                 let id = screenshot_manager.add_screenshot(image, Some(windows.clone()))?;
+                screenshot_manager.set_context(id, context.clone());
                 drop(screenshot_manager);
 
-                emit_editor_data(window_handler, app_handle, id, windows);
+                emit_editor_data(window_handler, app_handle, id, windows, &context);
 
                 return Ok(());
             }
@@ -436,6 +487,7 @@ fn emit_editor_data<R: tauri::Runtime>(
     app_handle: &AppHandle,
     image_id: u16,
     windows: Vec<WindowInfo>,
+    context: &CaptureExecutionContext,
 ) {
     WindowManager::show(webview);
 
@@ -457,6 +509,9 @@ fn emit_editor_data<R: tauri::Runtime>(
         pick_region: false,
         record: false,
         scroll_capture: false,
+        workflow_id: context.workflow_id.clone(),
+        overlay_defaults: Some(context.overlay_defaults.clone()),
+        scrolling_capture_settings: Some(context.scrolling_capture.clone()),
         monitor_positions: webview
             .monitor_positions
             .iter()
@@ -472,8 +527,8 @@ fn emit_editor_data<R: tauri::Runtime>(
 async fn instant_capture(
     target: CaptureTarget,
     history_store: &HistoryStoreHandler,
-    settings_handle: &SettingsHandler,
     app_handle: &AppHandle,
+    context: CaptureExecutionContext,
 ) -> Result<(), EncodeError> {
     let Some(bounds) = resolve_capture_bounds(&target, app_handle) else {
         return Ok(());
@@ -498,11 +553,10 @@ async fn instant_capture(
     persist_capture(
         app_handle,
         history_store,
-        settings_handle,
         &image,
         window_coverage_tags(&windows, &region),
         true,
-        true,
+        context,
     )
     .await;
 
@@ -577,23 +631,11 @@ pub(crate) fn monitor_identity(name: Option<&String>, index: usize) -> String {
 pub(crate) async fn persist_capture(
     app_handle: &AppHandle,
     history_store: &HistoryStoreHandler,
-    settings_handle: &SettingsHandler,
     image: &RgbaImage,
     window_tags: Vec<HashMap<String, TagValue>>,
     should_play_capture_sound: bool,
-    is_instant_capture: bool,
+    context: CaptureExecutionContext,
 ) {
-    let (copy_to_clipboard, upload_template, file_name_template, screenshot_format) = {
-        let settings = settings_handle.read().await;
-        let general = settings.get_general();
-        (
-            general.copy_to_clipboard_on_capture,
-            general.upload_path.clone(),
-            general.file_name_template.clone(),
-            general.screenshot_format,
-        )
-    };
-
     let tags = HashMap::from([
         ("Windows".to_owned(), TagValue::MapArray(window_tags)),
         ("Timestamp".to_owned(), TagValue::date_time_millis(now_ms())),
@@ -602,9 +644,9 @@ pub(crate) async fn persist_capture(
     let saved_image = match history_store.save_rendered(
         image,
         Some(tags),
-        upload_template.as_deref(),
-        file_name_template.as_deref(),
-        screenshot_format,
+        context.upload_path.as_deref(),
+        context.file_name_template.as_deref(),
+        context.screenshot_format,
     ) {
         Ok(saved_image) => saved_image,
         Err(err) => {
@@ -613,7 +655,7 @@ pub(crate) async fn persist_capture(
         }
     };
 
-    if copy_to_clipboard {
+    if context.copy_to_clipboard {
         if let Err(err) = crate::file_clipboard::copy_file(&saved_image.file_path) {
             eprintln!("Failed to copy screenshot to clipboard: {}", err);
         }
@@ -621,11 +663,11 @@ pub(crate) async fn persist_capture(
 
     if should_play_capture_sound {
         crate::sound_manager::play_sound(
-            app_handle,
             crate::sound_manager::SoundKind::Capture,
-            is_instant_capture,
+            &context.sounds.capture,
+            context.is_instant_capture,
         )
         .await;
     }
-    crate::notify_history_saved(app_handle, &saved_image, is_instant_capture);
+    crate::notify_history_saved(app_handle, &saved_image, context);
 }

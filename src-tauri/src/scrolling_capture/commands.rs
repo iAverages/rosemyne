@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, State};
 use wonfy_tools::tool::stitcher::{CheckDirection, ImageStitcherBuilder, MatchMode, Order};
 
 use crate::{
-    MouseHandler, ScreenshotManagerHandler, ScreenshotWindowHandler,
+    MouseHandler, ScreenshotManagerHandler, ScreenshotWindowHandler, SettingsHandler,
     capture::{CapManager, capture_trait::CaptureManager},
     capture_overlay,
     dimensions::impls::Dimensions,
@@ -21,6 +21,7 @@ use crate::{
         window::{WindowBounds, window_coverage_tags},
     },
     screenshot_window::{WindowManager, manager_trait::ScreenshotWindowManager},
+    settings_manager::workflow::CaptureExecutionContext,
 };
 
 use super::ScrollDistance;
@@ -66,6 +67,7 @@ pub struct PendingScrollCapture {
     default_params: StitchParams,
     /// Resolved once from the captured screen region, so a restitch keeps them.
     window_tags: Vec<HashMap<String, TagValue>>,
+    context: CaptureExecutionContext,
 }
 
 /// Single-slot, keyed by a random session id the frontend must present back
@@ -128,10 +130,12 @@ pub async fn start_scrolling_capture(
     window_handler: State<'_, ScreenshotWindowHandler>,
     screenshot_manager: State<'_, ScreenshotManagerHandler>,
     mouse_handler: State<'_, MouseHandler>,
+    settings_handle: State<'_, SettingsHandler>,
     app_handle: AppHandle,
     region: Dimensions,
     id: Option<u16>,
     overrides: ScrollCaptureOverrides,
+    workflow_id: Option<String>,
 ) -> Result<(), ScrollCaptureError> {
     if pending.read().await.is_some() {
         return Err(ScrollCaptureError::Failed(
@@ -153,6 +157,23 @@ pub async fn start_scrolling_capture(
         handle
     };
 
+    let context = {
+        let settings = settings_handle.read().await;
+        let workflow_overrides = workflow_id.as_deref().and_then(|id| {
+            settings
+                .get_shortcuts()
+                .iter()
+                .find(|binding| binding.id == id)
+                .map(|binding| &binding.overrides)
+        });
+        CaptureExecutionContext::resolve(
+            &settings,
+            workflow_id.as_deref(),
+            workflow_overrides,
+            false,
+        )
+    };
+
     let result = run_capture(
         window_handler.inner(),
         screenshot_manager.inner(),
@@ -162,6 +183,7 @@ pub async fn start_scrolling_capture(
         region,
         id,
         overrides,
+        context,
         &handle,
     )
     .await;
@@ -213,6 +235,7 @@ async fn run_capture(
     region: Dimensions,
     id: Option<u16>,
     overrides: ScrollCaptureOverrides,
+    context: CaptureExecutionContext,
     handle: &ScrollCaptureHandle,
 ) -> Result<(), ScrollCaptureError> {
     // Hide the overlay before capturing so it's neither tagged nor captured,
@@ -293,9 +316,11 @@ async fn run_capture(
     // any single on-screen window layout, so offering one would just mislead.
     let image_id = {
         let mut manager = screenshot_manager.write().await;
-        manager
+        let image_id = manager
             .add_screenshot_with_window_tags(preview_image, window_tags.clone())
-            .map_err(|err| ScrollCaptureError::Failed(err.to_string()))?
+            .map_err(|err| ScrollCaptureError::Failed(err.to_string()))?;
+        manager.set_context(image_id, context.clone());
+        image_id
     };
 
     let session_id = rand::random::<u16>();
@@ -309,6 +334,7 @@ async fn run_capture(
             frame_count,
             default_params,
             window_tags,
+            context,
         },
     ));
 
@@ -532,6 +558,7 @@ pub async fn restitch_scroll_capture(
         let new_id = manager
             .add_screenshot_with_window_tags(new_image, session.window_tags.clone())
             .map_err(|err| ScrollCaptureError::Failed(err.to_string()))?;
+        manager.set_context(new_id, session.context.clone());
         manager.remove_image(&old_image_id);
         new_id
     };

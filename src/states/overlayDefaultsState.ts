@@ -1,4 +1,4 @@
-import { createRoot, onMount } from "solid-js";
+import { createRoot, createSignal, onMount } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import { safeInvoke } from "@core/helpers/safeInvoke";
 import { OverlayDefaultOverrides } from "@core/types";
@@ -19,6 +19,7 @@ function useOverlayDefaultsStateInner() {
   // open color picker's identity survives every edit instead of being torn
   // down and rebuilt mid-interaction (which was closing it instantly).
   const [merged, setMerged] = createStore(structuredClone(OVERLAY_DEFAULT_ATTRIBUTES));
+  const [captureOverrides, setCaptureOverrides] = createSignal<OverlayDefaultOverrides | null>(null);
   let saveTimer: number | undefined;
 
   // Rebuilds `merged` from the built-ins + whatever's currently persisted,
@@ -73,10 +74,30 @@ function useOverlayDefaultsStateInner() {
 
   /** Snapshot for a freshly placed overlay of `type` to start with, built-in defaults with any saved overrides merged in. */
   function defaultAttributesFor<Type extends ImageOverlay["type"]>(type: Type): typeof OVERLAY_DEFAULT_ATTRIBUTES[Type] {
-    return structuredClone(unwrap(merged[type]));
+    const active = captureOverrides();
+    if (!active) return structuredClone(unwrap(merged[type]));
+
+    const attributes = structuredClone(OVERLAY_DEFAULT_ATTRIBUTES[type]);
+    const override = active[type] as Record<string, unknown> | undefined;
+    if (override) {
+      for (const [name, value] of Object.entries(override)) {
+        if (value !== undefined && name in attributes) {
+          (attributes as any)[name].value = value;
+        }
+      }
+    }
+    return attributes;
   }
 
-  return { overrides, merged, setOverrideValue, resetOverrides, defaultAttributesFor, refresh: load };
+  return {
+    overrides,
+    merged,
+    setOverrideValue,
+    resetOverrides,
+    defaultAttributesFor,
+    setCaptureOverrides,
+    refresh: load,
+  };
 }
 
 const useOverlayDefaultsState = createRoot(useOverlayDefaultsStateInner);

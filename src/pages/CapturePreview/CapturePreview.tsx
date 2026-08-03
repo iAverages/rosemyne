@@ -28,8 +28,8 @@ function CapturePreview() {
       setCurrent(event.payload);
 
       if (event.payload.itemType === "file") showPlaceholder();
-      if (event.payload.autoDismissMs > 0) {
-        dismissTimer = window.setTimeout(close, event.payload.autoDismissMs);
+      if (event.payload.settings.autoDismissMs > 0) {
+        dismissTimer = window.setTimeout(close, event.payload.settings.autoDismissMs);
       }
     });
 
@@ -37,19 +37,33 @@ function CapturePreview() {
   });
 
   function showPlaceholder() {
-    safeInvoke("show_capture_preview_window", { width: PLACEHOLDER_SIZE, height: PLACEHOLDER_SIZE }).catch(() => { });
+    const item = current();
+    if (!item) return;
+    safeInvoke("show_capture_preview_window", {
+      width: PLACEHOLDER_SIZE,
+      height: PLACEHOLDER_SIZE,
+      capturePreview: item.settings,
+    }).catch(() => { });
   }
 
   function onImageLoad(image: HTMLImageElement) {
     const item = current();
     if (!item) return;
 
-    const scale = Math.min(1, item.maxWidth / image.naturalWidth, item.maxHeight / image.naturalHeight);
+    const scale = Math.min(
+      1,
+      item.settings.maxWidth / image.naturalWidth,
+      item.settings.maxHeight / image.naturalHeight,
+    );
     const ratio = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(image.naturalWidth * scale * ratio));
     const height = Math.max(1, Math.round(image.naturalHeight * scale * ratio));
 
-    safeInvoke("show_capture_preview_window", { width, height }).catch(() => { });
+    safeInvoke("show_capture_preview_window", {
+      width,
+      height,
+      capturePreview: item.settings,
+    }).catch(() => { });
   }
 
   function close() {
@@ -83,8 +97,8 @@ function CapturePreview() {
   return <Show when={current()} keyed>
     {item => <div
       class={styles.CapturePreview}
-      onClick={() => performAction(item.leftClickAction)}
-      onContextMenu={event => { event.preventDefault(); performAction(item.rightClickAction); }}
+      onClick={() => performAction(item.settings.leftClickAction)}
+      onContextMenu={event => { event.preventDefault(); performAction(item.settings.rightClickAction); }}
     >
       <Switch>
         <Match when={item.itemType === "file" || thumbnailFailed()}>

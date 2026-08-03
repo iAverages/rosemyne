@@ -2,9 +2,6 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
-
-use crate::SettingsHandler;
 
 pub mod commands;
 
@@ -112,17 +109,9 @@ pub fn sounds_dir() -> PathBuf {
 /// Plays `kind` if enabled for the supplied capture context, using its custom
 /// file when set, falling back to the bundled default if that file is missing,
 /// unreadable, or fails to decode.
-pub async fn play_sound(app_handle: &AppHandle, kind: SoundKind, is_instant_capture: bool) {
-    let settings_handle = app_handle.state::<SettingsHandler>();
-    let setting = settings_handle
-        .read()
-        .await
-        .get_sound_settings()
-        .get(kind)
-        .clone();
-
+pub async fn play_sound(kind: SoundKind, setting: &SoundSetting, is_instant_capture: bool) {
     if setting.enabled && (!is_instant_capture || setting.instant_capture_enabled) {
-        play_now(kind, setting.custom_file, setting.volume);
+        play_now(kind, setting.custom_file.clone(), setting.volume);
     }
 }
 

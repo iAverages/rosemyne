@@ -1,4 +1,4 @@
-import { Position } from "."
+import { OverlayDefaultOverrides, Position, ScrollingCaptureSettings } from "."
 import { UploaderCreationError } from "./request"
 
 export type Data = {
@@ -9,6 +9,9 @@ export type Data = {
   pickRegion?: boolean,
   record?: boolean,
   scrollCapture?: boolean,
+  workflowId?: string,
+  overlayDefaults?: OverlayDefaultOverrides,
+  scrollingCaptureSettings?: ScrollingCaptureSettings,
 }
 
 export type RecordingStatus = {

@@ -97,17 +97,23 @@ macro_rules! emit_on_main_thread {
 pub fn notify_history_saved(
     app_handle: &AppHandle,
     entry: &ImageHistoryData,
-    is_instant_capture: bool,
+    context: settings_manager::workflow::CaptureExecutionContext,
 ) {
     emit_on_main_thread!(app_handle, "screenshot://new-saved-image", entry.clone());
 
     let app_handle = app_handle.clone();
     let file_name = entry.file_name.clone();
     tauri::async_runtime::spawn(async move {
-        maybe_auto_upload(app_handle.clone(), file_name.clone(), is_instant_capture).await;
+        maybe_auto_upload(app_handle.clone(), file_name.clone(), &context).await;
 
         let history_store = app_handle.state::<HistoryStoreHandler>().inner().clone();
-        capture_preview::commands::trigger(&app_handle, &history_store, &file_name).await;
+        capture_preview::commands::trigger(
+            &app_handle,
+            &history_store,
+            &file_name,
+            &context.capture_preview,
+        )
+        .await;
     });
 }
 
@@ -203,20 +209,32 @@ async fn save_rendered_screenshot(
     };
 
     // Consume the temp capture; if it's already gone the save was cancelled.
-    if manager.remove_image(&args.id).is_none() {
-        eprintln!("Screenshot {} no longer exists, cannot save it", args.id);
-        return;
-    }
+    let context = match manager.remove_image(&args.id) {
+        Some(image) => image.context,
+        None => {
+            eprintln!("Screenshot {} no longer exists, cannot save it", args.id);
+            return;
+        }
+    };
     drop(manager);
+
+    let context = match context {
+        Some(context) => context,
+        None => {
+            let settings = settings_handle.read().await;
+            settings_manager::workflow::CaptureExecutionContext::resolve(
+                &settings, None, None, false,
+            )
+        }
+    };
 
     persist_capture(
         &app_handle,
         &history_store,
-        &settings_handle,
         &image,
         window_tags,
         args.play_sound,
-        false,
+        context,
     )
     .await;
 }
@@ -231,12 +249,15 @@ async fn import_file(
     app_handle: AppHandle,
     path: String,
 ) -> Result<Option<ImageHistoryData>, String> {
-    let template = settings_handle
-        .read()
-        .await
-        .get_general()
-        .upload_path
-        .clone();
+    let (template, context) = {
+        let settings = settings_handle.read().await;
+        (
+            settings.get_general().upload_path.clone(),
+            settings_manager::workflow::CaptureExecutionContext::resolve(
+                &settings, None, None, false,
+            ),
+        )
+    };
     let store = history_store.inner().clone();
 
     let entry = tauri::async_runtime::spawn_blocking(move || {
@@ -247,7 +268,7 @@ async fn import_file(
     .map_err(|err| err.to_string())?;
 
     if let Some(entry) = &entry {
-        notify_history_saved(&app_handle, entry, false);
+        notify_history_saved(&app_handle, entry, context);
     }
     Ok(entry)
 }

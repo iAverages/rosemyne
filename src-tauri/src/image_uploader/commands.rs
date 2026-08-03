@@ -7,6 +7,7 @@ use super::{SavedUploader, UploadFile, UploaderError, UploaderOptions, execute_a
 use crate::{
     HistoryStoreHandler, HttpClientHandler, SettingsHandler, emit_on_main_thread,
     screen_manager::screenshot_manager::encode_image_as,
+    settings_manager::workflow::CaptureExecutionContext, sound_manager::SoundSetting,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +93,7 @@ pub async fn upload_image(
             .ok_or(UploaderError::NoDefaultUploader)?,
     }
     .clone();
+    let task_success_sound = settings.get_sound_settings().task_success.clone();
     drop(settings);
 
     run_upload(
@@ -100,6 +102,7 @@ pub async fn upload_image(
         http_client.inner(),
         &uploader,
         &file_name,
+        &task_success_sound,
         false,
     )
     .await
@@ -116,6 +119,7 @@ pub async fn run_upload(
     http_client: &HttpClientHandler,
     uploader: &SavedUploader,
     file_name: &str,
+    task_success_sound: &SoundSetting,
     is_instant_capture: bool,
 ) -> Result<UploadResult, UploaderError> {
     let result = try_upload(app_handle, history_store, http_client, uploader, file_name).await;
@@ -128,8 +132,8 @@ pub async fn run_upload(
                 eprintln!("Failed to persist upload result for {}: {}", file_name, err);
             }
             crate::sound_manager::play_sound(
-                app_handle,
                 crate::sound_manager::SoundKind::TaskSuccess,
+                task_success_sound,
                 is_instant_capture,
             )
             .await;
@@ -220,17 +224,12 @@ async fn try_upload(
 }
 
 /// Uploads a freshly-saved file with the default uploader, if one is set and has auto-upload enabled.
-pub async fn maybe_auto_upload(app_handle: AppHandle, file_name: String, is_instant_capture: bool) {
-    let settings_handle = app_handle.state::<SettingsHandler>();
-    let uploader = {
-        let settings = settings_handle.read().await;
-        settings
-            .get_default_uploader()
-            .filter(|u| u.auto_upload)
-            .cloned()
-    };
-
-    let Some(uploader) = uploader else {
+pub async fn maybe_auto_upload(
+    app_handle: AppHandle,
+    file_name: String,
+    context: &CaptureExecutionContext,
+) {
+    let Some(uploader) = context.uploader.as_ref() else {
         return;
     };
 
@@ -241,9 +240,10 @@ pub async fn maybe_auto_upload(app_handle: AppHandle, file_name: String, is_inst
         &app_handle,
         &history_store,
         &http_client,
-        &uploader,
+        uploader,
         &file_name,
-        is_instant_capture,
+        &context.sounds.task_success,
+        context.is_instant_capture,
     )
     .await;
 }

@@ -22,6 +22,12 @@ function useScreenshotOverlayStateInner() {
   createEffect(() => {
     if (imageData()?.scrollCapture !== true) return;
 
+    const workflowSettings = imageData()?.scrollingCaptureSettings;
+    if (workflowSettings) {
+      setScrollCaptureParams(structuredClone(workflowSettings));
+      return;
+    }
+
     safeInvoke("get_scrolling_capture_settings")
       .then(settings => setScrollCaptureParams({
         maxFrames: settings.maxFrames,
@@ -78,6 +84,7 @@ function useScreenshotOverlayStateInner() {
       if (imageIdToSave !== undefined && box.width > 5 && box.height > 5) {
         safeInvoke("start_recording", {
           region: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+          workflowId: imageData()?.workflowId,
         }).catch(error => pushToast(`Failed to start recording: ${typeof error === "string" ? error : JSON.stringify(error)}`, "error", 6000));
       } else {
         safeInvoke("hide_screenshot_window");
@@ -95,6 +102,7 @@ function useScreenshotOverlayStateInner() {
           region: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
           id: imageIdToSave,
           overrides: { ...unwrap(scrollCaptureParams) },
+          workflowId: imageData()?.workflowId,
         }).catch(error => pushToast(`Failed to start scrolling capture: ${typeof error === "string" ? error : JSON.stringify(error)}`, "error", 6000));
       } else {
         safeInvoke("hide_screenshot_window");

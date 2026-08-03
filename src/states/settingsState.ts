@@ -25,8 +25,11 @@ function useSettingsStateInner() {
       const existing = shortcuts.find(e => e.id === newShortcut.id);
 
       if (existing) {
+        existing.name = newShortcut.name;
+        existing.enabled = newShortcut.enabled;
         existing.keys = newShortcut.keys;
         existing.method = newShortcut.method;
+        existing.overrides = newShortcut.overrides;
       }
       else shortcuts.push(newShortcut)
     }));

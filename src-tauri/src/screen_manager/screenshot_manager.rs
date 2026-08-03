@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use super::window::{WindowInfo, window_coverage_tags};
 use crate::dimensions::impls::Dimensions;
+use crate::settings_manager::workflow::CaptureExecutionContext;
 
 /// Holds the in-memory captures being edited in the overlay. Saved history now
 /// lives in `HistoryStore` (SQLite); this only tracks transient temp images.
@@ -69,6 +70,7 @@ impl ScreenshotManager {
                 rgba_data: image,
                 image_windows: windows,
                 fixed_window_tags,
+                context: None,
             },
         );
 
@@ -101,6 +103,12 @@ impl ScreenshotManager {
     /// Removes image and returns it if it exists
     pub fn remove_image(&mut self, id: &u16) -> Option<TemporaryImage> {
         self.images.remove(id)
+    }
+
+    pub fn set_context(&mut self, id: u16, context: CaptureExecutionContext) {
+        if let Some(image) = self.images.get_mut(&id) {
+            image.context = Some(context);
+        }
     }
 
     pub fn clear_temp_images(&mut self) {
@@ -223,6 +231,7 @@ pub struct TemporaryImage {
     /// Set when the capture's window tags were resolved up front instead of
     /// being derived from the save crop, see `add_screenshot_with_window_tags`.
     pub fixed_window_tags: Option<Vec<HashMap<String, TagValue>>>,
+    pub context: Option<CaptureExecutionContext>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

@@ -1,11 +1,11 @@
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
 use crate::{
-    HistoryStoreHandler, SettingsHandler,
+    HistoryStoreHandler,
     capture_overlay::{disable_window_dragging, exclude_from_capture},
     emit_on_main_thread,
     screen_manager::{
@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-use super::{CAPTURE_PREVIEW_LABEL, PreviewClickAction, PreviewCorner};
+use super::{CAPTURE_PREVIEW_LABEL, PreviewCorner};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,11 +21,7 @@ struct CapturePreviewPayload {
     file_name: String,
     item_type: HistoryItemType,
     url: Option<String>,
-    max_width: u32,
-    max_height: u32,
-    auto_dismiss_ms: u32,
-    left_click_action: PreviewClickAction,
-    right_click_action: PreviewClickAction,
+    settings: super::CapturePreviewSettings,
 }
 
 pub fn create_capture_preview_window(app_handle: &AppHandle) {
@@ -77,10 +73,14 @@ fn create_window(app_handle: &AppHandle) -> Option<WebviewWindow> {
     Some(window)
 }
 
-/// Called after save and again after auto-upload; each call re-reads history so it reflects the latest state.
-pub async fn trigger(app_handle: &AppHandle, history_store: &HistoryStoreHandler, file_name: &str) {
-    let settings_handle = app_handle.state::<SettingsHandler>();
-    let settings = settings_handle.read().await.get_capture_preview().clone();
+/// Called after save and auto-upload; history is re-read for the latest URL,
+/// while preview behavior remains the capture workflow's resolved snapshot.
+pub async fn trigger(
+    app_handle: &AppHandle,
+    history_store: &HistoryStoreHandler,
+    file_name: &str,
+    settings: &super::CapturePreviewSettings,
+) {
     if !settings.enabled {
         return;
     }
@@ -98,11 +98,7 @@ pub async fn trigger(app_handle: &AppHandle, history_store: &HistoryStoreHandler
             file_name: entry.file_name,
             item_type: entry.item_type,
             url: entry.url,
-            max_width: settings.max_width,
-            max_height: settings.max_height,
-            auto_dismiss_ms: settings.auto_dismiss_ms,
-            left_click_action: settings.left_click_action,
-            right_click_action: settings.right_click_action,
+            settings: settings.clone(),
         }
     );
 }
@@ -111,12 +107,10 @@ pub async fn trigger(app_handle: &AppHandle, history_store: &HistoryStoreHandler
 #[tauri::command]
 pub async fn show_capture_preview_window(
     app_handle: AppHandle,
-    settings_handle: State<'_, SettingsHandler>,
+    capture_preview: super::CapturePreviewSettings,
     width: u32,
     height: u32,
 ) -> Result<(), String> {
-    let settings = settings_handle.read().await.get_capture_preview().clone();
-
     if app_handle
         .get_webview_window(CAPTURE_PREVIEW_LABEL)
         .is_none()
@@ -125,13 +119,13 @@ pub async fn show_capture_preview_window(
     }
 
     let (bounds, scale_factor) =
-        resolve_monitor(&app_handle, &settings.monitor_id).ok_or("No monitor available")?;
+        resolve_monitor(&app_handle, &capture_preview.monitor_id).ok_or("No monitor available")?;
 
-    let margin_x = (settings.margin_x as f64 * scale_factor).round() as i32;
-    let margin_y = (settings.margin_y as f64 * scale_factor).round() as i32;
+    let margin_x = (capture_preview.margin_x as f64 * scale_factor).round() as i32;
+    let margin_y = (capture_preview.margin_y as f64 * scale_factor).round() as i32;
     let (x, y) = compute_position(
         &bounds,
-        settings.corner,
+        capture_preview.corner,
         margin_x,
         margin_y,
         width as i32,

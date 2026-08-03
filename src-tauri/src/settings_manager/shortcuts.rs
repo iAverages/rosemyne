@@ -13,6 +13,7 @@ use tauri_plugin_global_shortcut::{
 use crate::{
     HistoryStoreHandler, ScreenshotManagerHandler, ScreenshotWindowHandler, SettingsHandler,
     screen_manager::commands::{open_record_overlay, open_scroll_capture_overlay, take_screenshot},
+    settings_manager::workflow::{CaptureExecutionContext, WorkflowOverrides},
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -27,10 +28,21 @@ pub struct ShortcutKeys {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ShortcutBinding {
     pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     pub method: ShortcutMethod,
     pub keys: ShortcutKeys,
+    #[serde(default)]
+    pub overrides: WorkflowOverrides,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -132,12 +144,18 @@ impl TryInto<HotKey> for ShortcutKeys {
 
 impl ShortcutBinding {
     pub fn register(&self, app_handle: &AppHandle) -> Result<(), ShortcutError> {
+        if !self.enabled {
+            return Ok(());
+        }
         let hotkey: HotKey = self.keys.clone().try_into()?;
 
         Ok(app_handle.global_shortcut().register(hotkey)?)
     }
 
     pub fn unregister(&self, app_handle: &AppHandle) -> Result<(), ShortcutError> {
+        if !self.enabled {
+            return Ok(());
+        }
         let hotkey: HotKey = self.keys.clone().try_into()?;
 
         Ok(app_handle.global_shortcut().unregister(hotkey)?)
@@ -150,6 +168,9 @@ impl ShortcutBinding {
     }
 
     pub fn matches(&self, shortcut: &HotKey) -> Result<bool, ShortcutError> {
+        if !self.enabled {
+            return Ok(false);
+        }
         let hotkey: HotKey = self.keys.clone().try_into()?;
 
         Ok(hotkey.matches(shortcut.mods, shortcut.key))
@@ -167,20 +188,31 @@ pub fn shortcut_handler(app_handle: &AppHandle, shortcut: &Shortcut, event: Shor
     tauri::async_runtime::spawn(async move {
         let settings = app_handle.state::<SettingsHandler>();
         let settings = settings.read().await;
-        let matching_method = settings
+        let matching_binding = settings
             .get_shortcuts()
             .iter()
             .find(|existing| existing.matches(&shortcut).unwrap_or(false))
-            .map(|existing| existing.method.clone());
+            .cloned();
+
+        let context = matching_binding.as_ref().map(|binding| {
+            CaptureExecutionContext::resolve(
+                &settings,
+                Some(&binding.id),
+                Some(&binding.overrides),
+                matches!(binding.method, ShortcutMethod::InstantCapture(_)),
+            )
+        });
         drop(settings);
 
-        let method = match matching_method {
-            Some(method) => method,
+        let binding = match matching_binding {
+            Some(binding) => binding,
             None => {
                 println!("Unknown shortcut {:#?}", shortcut);
                 return;
             }
         };
+        let method = binding.method;
+        let context = context.expect("matching binding has a resolved context");
 
         let capture_target = match method {
             ShortcutMethod::Screenshot => None,
@@ -194,13 +226,14 @@ pub fn shortcut_handler(app_handle: &AppHandle, shortcut: &Shortcut, event: Shor
                     }
                 } else {
                     let window_handler = app_handle.state::<ScreenshotWindowHandler>();
-                    let _ = open_record_overlay(window_handler.inner(), &app_handle).await;
+                    let _ = open_record_overlay(window_handler.inner(), &app_handle, context).await;
                 }
                 return;
             }
             ShortcutMethod::ScrollingCapture => {
                 let window_handler = app_handle.state::<ScreenshotWindowHandler>();
-                let _ = open_scroll_capture_overlay(window_handler.inner(), &app_handle).await;
+                let _ =
+                    open_scroll_capture_overlay(window_handler.inner(), &app_handle, context).await;
                 return;
             }
         };
@@ -208,15 +241,77 @@ pub fn shortcut_handler(app_handle: &AppHandle, shortcut: &Shortcut, event: Shor
         let window_handler = app_handle.state::<ScreenshotWindowHandler>();
         let screenshot_manager = app_handle.state::<ScreenshotManagerHandler>();
         let history_store = app_handle.state::<HistoryStoreHandler>();
-        let settings_handler = app_handle.state::<SettingsHandler>();
         let _ = take_screenshot(
             window_handler.inner(),
             screenshot_manager.inner(),
             history_store.inner(),
-            settings_handler.inner(),
             &app_handle,
             capture_target,
+            context,
         )
         .await;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings_manager::workflow::UploadOverride;
+    use serde_json::json;
+
+    #[test]
+    fn legacy_binding_inherits_new_workflow_fields() {
+        let binding: ShortcutBinding = serde_json::from_value(json!({
+            "id": "legacy-region",
+            "method": { "type": "screenshot" },
+            "keys": {
+                "keys": [
+                    { "key": "CONTROL", "char": "Ctrl" },
+                    { "key": "KEYS", "char": "S" }
+                ]
+            }
+        }))
+        .expect("legacy shortcut should still deserialize");
+
+        assert_eq!(binding.name, "");
+        assert!(binding.enabled);
+        assert!(matches!(binding.overrides.upload, UploadOverride::Inherit));
+        assert!(binding.overrides.overlay_defaults.is_empty());
+        assert!(binding.overrides.capture_sound.is_none());
+    }
+
+    #[test]
+    fn disabled_binding_never_matches_its_registered_keys() {
+        let binding = ShortcutBinding {
+            id: "disabled".into(),
+            name: "Disabled capture".into(),
+            enabled: false,
+            method: ShortcutMethod::Screenshot,
+            keys: ShortcutKeys {
+                keys: vec![ShortcutKey {
+                    key: "KEYS".into(),
+                    char: "S".into(),
+                }],
+            },
+            overrides: WorkflowOverrides::default(),
+        };
+        let hotkey: HotKey = binding.keys.clone().try_into().expect("valid test hotkey");
+
+        assert!(!binding.matches(&hotkey).expect("matching should succeed"));
+    }
+
+    #[test]
+    fn workflow_overrides_use_the_tagged_upload_shape() {
+        let mut overrides = WorkflowOverrides::default();
+        overrides.upload = UploadOverride::Specific("uploader-1".into());
+        overrides.copy_to_clipboard = Some(false);
+
+        let json = serde_json::to_value(overrides).expect("overrides should serialize");
+
+        assert_eq!(
+            json["upload"],
+            json!({ "type": "specific", "data": "uploader-1" })
+        );
+        assert_eq!(json["copyToClipboard"], false);
+    }
 }

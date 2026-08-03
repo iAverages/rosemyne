@@ -18,6 +18,7 @@ use crate::{
         window::{WindowBounds, window_coverage_tags},
     },
     screenshot_window::{WindowManager, manager_trait::ScreenshotWindowManager},
+    settings_manager::workflow::CaptureExecutionContext,
 };
 
 use super::Recorder;
@@ -30,6 +31,7 @@ pub struct ActiveRecording {
     started_at_ms: u64,
     fps: u32,
     window_tags: Vec<HashMap<String, TagValue>>,
+    context: CaptureExecutionContext,
 }
 
 pub type RecordingManagerHandler = Arc<Mutex<Option<ActiveRecording>>>;
@@ -55,6 +57,7 @@ pub async fn start_recording(
     region: Dimensions,
     id: Option<u16>,
     with_audio: Option<bool>,
+    workflow_id: Option<String>,
 ) -> Result<RecordingStatus, RecordingError> {
     let mut manager = recording_manager.lock().await;
     if manager.is_some() {
@@ -78,15 +81,20 @@ pub async fn start_recording(
         screenshot_manager.write().await.remove_image(&id);
     }
 
-    let (fps, capture_audio, codec) = {
+    let context = {
         let settings = settings_handle.read().await;
-        let general = settings.get_general();
-        (
-            general.record_fps.clamp(1, 240),
-            with_audio.unwrap_or(general.record_audio),
-            general.record_codec,
-        )
+        let overrides = workflow_id.as_deref().and_then(|id| {
+            settings
+                .get_shortcuts()
+                .iter()
+                .find(|binding| binding.id == id)
+                .map(|binding| &binding.overrides)
+        });
+        CaptureExecutionContext::resolve(&settings, workflow_id.as_deref(), overrides, false)
     };
+    let fps = context.record_fps;
+    let capture_audio = with_audio.unwrap_or(context.record_audio);
+    let codec = context.record_codec;
 
     let region_virtual = WindowBounds {
         left: base.left + region.x as i32,
@@ -139,6 +147,7 @@ pub async fn start_recording(
         started_at_ms: status.started_at_ms,
         fps,
         window_tags,
+        context,
     });
 
     Ok(status)
@@ -168,26 +177,16 @@ pub async fn finish_recording(app_handle: &AppHandle) -> Result<(), RecordingErr
 
     hide_recording_windows(app_handle);
 
-    let (copy_to_clipboard, upload_template, file_name_template) = {
-        let settings_handle = app_handle.state::<SettingsHandler>();
-        let settings = settings_handle.read().await;
-        let general = settings.get_general();
-        (
-            general.copy_to_clipboard_on_capture,
-            general.upload_path.clone(),
-            general.file_name_template.clone(),
-        )
-    };
-
     let history_store = app_handle.state::<HistoryStoreHandler>().inner().clone();
 
-    let entry = tauri::async_runtime::spawn_blocking(move || {
+    let (entry, context) = tauri::async_runtime::spawn_blocking(move || {
         let ActiveRecording {
             session,
             temp_path,
             started_at_ms,
             fps,
             window_tags,
+            context,
         } = active;
 
         let with_audio = session.with_audio();
@@ -211,8 +210,8 @@ pub async fn finish_recording(app_handle: &AppHandle) -> Result<(), RecordingErr
                 &temp_path,
                 result.thumbnail.as_ref(),
                 Some(tags),
-                upload_template.as_deref(),
-                file_name_template.as_deref(),
+                context.upload_path.as_deref(),
+                context.file_name_template.as_deref(),
                 width,
                 height,
             )
@@ -220,18 +219,18 @@ pub async fn finish_recording(app_handle: &AppHandle) -> Result<(), RecordingErr
                 RecordingError::Failed(format!("Failed to save the recording: {}", err))
             })?;
 
-        if copy_to_clipboard {
+        if context.copy_to_clipboard {
             if let Err(err) = crate::file_clipboard::copy_file(&entry.file_path) {
                 eprintln!("Failed to copy the recording to the clipboard: {}", err);
             }
         }
 
-        Ok::<_, RecordingError>(entry)
+        Ok::<_, RecordingError>((entry, context))
     })
     .await
     .map_err(|err| RecordingError::Failed(err.to_string()))??;
 
-    crate::notify_history_saved(app_handle, &entry, false);
+    crate::notify_history_saved(app_handle, &entry, context);
 
     Ok(())
 }

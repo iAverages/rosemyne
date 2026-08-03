@@ -52,8 +52,32 @@ export type ShortcutKeys = {
 
 export type ShortcutBinding = {
   id: string,
+  name: string,
+  enabled: boolean,
   method: ShortcutMethod,
   keys: ShortcutKeys,
+  overrides: WorkflowOverrides,
+}
+
+export type UploadOverride =
+  | { type: "inherit" }
+  | { type: "disabled" }
+  | { type: "specific", data: string };
+
+export type WorkflowOverrides = {
+  copyToClipboard?: boolean,
+  uploadPath?: string,
+  fileNameTemplate?: string,
+  screenshotFormat?: ScreenshotImageFormat,
+  upload: UploadOverride,
+  captureSound?: SoundSetting,
+  taskSuccessSound?: SoundSetting,
+  overlayDefaults: OverlayDefaultOverrides,
+  capturePreview?: CapturePreviewSettings,
+  scrollingCapture?: ScrollingCaptureSettings,
+  recordAudio?: boolean,
+  recordFps?: number,
+  recordCodec?: VideoCodec,
 }
 
 export type CaptureTarget =
@@ -156,11 +180,7 @@ export type CapturePreviewPayload = {
   fileName: string,
   itemType: "image" | "video" | "file",
   url: string | null,
-  maxWidth: number,
-  maxHeight: number,
-  autoDismissMs: number,
-  leftClickAction: PreviewClickAction,
-  rightClickAction: PreviewClickAction,
+  settings: CapturePreviewSettings,
 }
 
 // How far one scroll step tries to move the target, converted to a notch count via notches_for_distance (Rust).
