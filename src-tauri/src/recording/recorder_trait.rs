@@ -56,8 +56,14 @@ mod tests {
 
     #[test]
     fn video_codec_serializes_camel_case() {
-        assert_eq!(serde_json::to_string(&VideoCodec::H264).unwrap(), "\"h264\"");
-        assert_eq!(serde_json::to_string(&VideoCodec::H265).unwrap(), "\"h265\"");
+        assert_eq!(
+            serde_json::to_string(&VideoCodec::H264).unwrap(),
+            "\"h264\""
+        );
+        assert_eq!(
+            serde_json::to_string(&VideoCodec::H265).unwrap(),
+            "\"h265\""
+        );
         assert_eq!(VideoCodec::default(), VideoCodec::H264);
     }
 }

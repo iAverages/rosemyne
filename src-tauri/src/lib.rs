@@ -31,8 +31,8 @@ use screenshot_window::{
 use scrolling_capture::commands::{
     PendingScrollCaptureHandler, ScrollCaptureManagerHandler, cancel_scroll_capture_review,
     cancel_scrolling_capture, discard_any_pending_review, finish_scroll_capture_review,
-    get_scroll_capture_session, restitch_scroll_capture,
-    start_scrolling_capture, stop_scrolling_capture,
+    get_scroll_capture_session, restitch_scroll_capture, start_scrolling_capture,
+    stop_scrolling_capture,
 };
 use scrolling_capture::result_window::RESULT_WINDOW_LABEL;
 use settings_manager::commands::{
@@ -94,7 +94,11 @@ macro_rules! emit_on_main_thread {
 }
 
 /// Shared tail for every history-adding path; waits on auto-upload (a no-op unless one applies) before showing the capture preview, so its link is already included.
-pub fn notify_history_saved(app_handle: &AppHandle, entry: &ImageHistoryData, is_instant_capture: bool) {
+pub fn notify_history_saved(
+    app_handle: &AppHandle,
+    entry: &ImageHistoryData,
+    is_instant_capture: bool,
+) {
     emit_on_main_thread!(app_handle, "screenshot://new-saved-image", entry.clone());
 
     let app_handle = app_handle.clone();
@@ -676,7 +680,10 @@ pub fn run() {
 
                             let guard = pending_scroll_capture.read().await;
                             let frame = guard.as_ref().and_then(|(id, session)| {
-                                (*id == session_id).then(|| session.frames.get(index)).flatten().cloned()
+                                (*id == session_id)
+                                    .then(|| session.frames.get(index))
+                                    .flatten()
+                                    .cloned()
                             });
                             drop(guard);
 

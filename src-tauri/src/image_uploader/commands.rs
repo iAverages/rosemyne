@@ -5,8 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::{SavedUploader, UploadFile, UploaderError, UploaderOptions, execute_and_capture};
 use crate::{
-    HistoryStoreHandler, HttpClientHandler, SettingsHandler,
-    emit_on_main_thread,
+    HistoryStoreHandler, HttpClientHandler, SettingsHandler, emit_on_main_thread,
     screen_manager::screenshot_manager::encode_image_as,
 };
 
@@ -95,7 +94,15 @@ pub async fn upload_image(
     .clone();
     drop(settings);
 
-    run_upload(&app_handle, history_store.inner(), http_client.inner(), &uploader, &file_name, false).await
+    run_upload(
+        &app_handle,
+        history_store.inner(),
+        http_client.inner(),
+        &uploader,
+        &file_name,
+        false,
+    )
+    .await
 }
 
 /// Uploads with the given uploader if there's an image to upload, emitting
@@ -115,7 +122,9 @@ pub async fn run_upload(
 
     match &result {
         Ok(upload) => {
-            if let Err(err) = history_store.set_upload_result(file_name, &uploader.name, &upload.url) {
+            if let Err(err) =
+                history_store.set_upload_result(file_name, &uploader.name, &upload.url)
+            {
                 eprintln!("Failed to persist upload result for {}: {}", file_name, err);
             }
             crate::sound_manager::play_sound(
@@ -142,7 +151,10 @@ pub async fn run_upload(
             emit_on_main_thread!(
                 app_handle,
                 "upload://failed",
-                UploadFailedPayload { file_name: file_name.to_string(), error: error_json }
+                UploadFailedPayload {
+                    file_name: file_name.to_string(),
+                    error: error_json
+                }
             );
         }
     }
@@ -169,7 +181,9 @@ async fn try_upload(
     emit_on_main_thread!(
         app_handle,
         "upload://started",
-        UploadStartedPayload { file_name: file_name.to_string() }
+        UploadStartedPayload {
+            file_name: file_name.to_string()
+        }
     );
 
     let progress_app_handle = app_handle.clone();
@@ -178,11 +192,18 @@ async fn try_upload(
         emit_on_main_thread!(
             progress_app_handle,
             "upload://progress",
-            UploadProgressPayload { file_name: progress_file_name.clone(), sent, total }
+            UploadProgressPayload {
+                file_name: progress_file_name.clone(),
+                sent,
+                total
+            }
         );
     });
 
-    let (request, body_summary) = uploader.options.build_upload_request(http_client, &file, on_progress)?;
+    let (request, body_summary) =
+        uploader
+            .options
+            .build_upload_request(http_client, &file, on_progress)?;
     let body = execute_and_capture(http_client, request, body_summary).await?;
 
     let url = uploader.options.response_handler.parse_response(&body)?;
@@ -203,7 +224,10 @@ pub async fn maybe_auto_upload(app_handle: AppHandle, file_name: String, is_inst
     let settings_handle = app_handle.state::<SettingsHandler>();
     let uploader = {
         let settings = settings_handle.read().await;
-        settings.get_default_uploader().filter(|u| u.auto_upload).cloned()
+        settings
+            .get_default_uploader()
+            .filter(|u| u.auto_upload)
+            .cloned()
     };
 
     let Some(uploader) = uploader else {

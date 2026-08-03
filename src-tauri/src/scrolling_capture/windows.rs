@@ -21,7 +21,10 @@ impl ScrollInputManager for WindowsScrollInputManager {
         let center_y = region.top + (region.bottom - region.top) / 2;
 
         unsafe {
-            let target = WindowFromPoint(POINT { x: center_x, y: center_y });
+            let target = WindowFromPoint(POINT {
+                x: center_x,
+                y: center_y,
+            });
             if target.is_invalid() {
                 return Err(ScrollCaptureError::Failed(
                     "No window found under the selected region".into(),
@@ -29,9 +32,7 @@ impl ScrollInputManager for WindowsScrollInputManager {
             }
 
             if !force_foreground(target) {
-                eprintln!(
-                    "Failed to focus the scrolling capture target; scroll input may miss it"
-                );
+                eprintln!("Failed to focus the scrolling capture target; scroll input may miss it");
             }
         }
 
@@ -42,9 +43,9 @@ impl ScrollInputManager for WindowsScrollInputManager {
         // One call for the whole step, a compliant receiver accumulates
         // delta regardless of how many events it arrives in, so splitting
         // this into individual notch-sized calls has no effect.
-        mouse
-            .wheel(amount)
-            .map_err(|err| ScrollCaptureError::Failed(format!("Failed to send the wheel scroll: {err}")))
+        mouse.wheel(amount).map_err(|err| {
+            ScrollCaptureError::Failed(format!("Failed to send the wheel scroll: {err}"))
+        })
     }
 }
 

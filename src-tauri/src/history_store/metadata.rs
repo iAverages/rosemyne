@@ -68,7 +68,10 @@ fn walk_scalars(value: &Value, path: &mut Vec<String>, out: &mut Vec<(String, Va
         }
         Value::Object(map) => {
             if let Some((_, inner)) = marker_scalar(value) {
-                out.push((serde_json::to_string(path).expect("path is serializable"), inner.clone()));
+                out.push((
+                    serde_json::to_string(path).expect("path is serializable"),
+                    inner.clone(),
+                ));
                 return;
             }
             for (key, inner) in map {
@@ -78,7 +81,10 @@ fn walk_scalars(value: &Value, path: &mut Vec<String>, out: &mut Vec<(String, Va
             }
         }
         Value::Null | Value::Bool(_) => {}
-        scalar => out.push((serde_json::to_string(path).expect("path is serializable"), scalar.clone())),
+        scalar => out.push((
+            serde_json::to_string(path).expect("path is serializable"),
+            scalar.clone(),
+        )),
     }
 }
 
@@ -104,7 +110,10 @@ fn merge_tag_map(tags: &Map<String, Value>, out: &mut Map<String, Value>) {
                         merge_tag_map(inner, &mut nested);
                         out.insert(key.clone(), json!({ "type": nested, "isArray": true }));
                     } else if !out.contains_key(key) {
-                        out.insert(key.clone(), json!({ "type": scalar_type(item), "isArray": true }));
+                        out.insert(
+                            key.clone(),
+                            json!({ "type": scalar_type(item), "isArray": true }),
+                        );
                     }
                 }
             }
@@ -115,7 +124,10 @@ fn merge_tag_map(tags: &Map<String, Value>, out: &mut Map<String, Value>) {
             }
             scalar => {
                 if !out.contains_key(key) {
-                    out.insert(key.clone(), json!({ "type": scalar_type(scalar), "isArray": false }));
+                    out.insert(
+                        key.clone(),
+                        json!({ "type": scalar_type(scalar), "isArray": false }),
+                    );
                 }
             }
         }
@@ -154,10 +166,19 @@ mod tests {
         }));
         let (schema, _) = builder.into_parts();
 
-        assert_eq!(schema["ProcessName"], json!({ "type": "string", "isArray": false }));
-        assert_eq!(schema["Timestamp"], json!({ "type": "number", "isArray": false }));
+        assert_eq!(
+            schema["ProcessName"],
+            json!({ "type": "string", "isArray": false })
+        );
+        assert_eq!(
+            schema["Timestamp"],
+            json!({ "type": "number", "isArray": false })
+        );
         assert_eq!(schema["Windows"]["isArray"], json!(true));
-        assert_eq!(schema["Windows"]["type"]["Window Name"], json!({ "type": "string", "isArray": false }));
+        assert_eq!(
+            schema["Windows"]["type"]["Window Name"],
+            json!({ "type": "string", "isArray": false })
+        );
     }
 
     #[test]
@@ -188,7 +209,11 @@ mod tests {
         let keys: Vec<&str> = scalars.iter().map(|(path, _)| path.as_str()).collect();
         assert!(keys.contains(&"[\"a\"]"));
         assert!(keys.contains(&"[\"d\"]"));
-        assert!(!keys.iter().any(|k| k.contains("\"b\"") || k.contains("\"c\"")));
+        assert!(
+            !keys
+                .iter()
+                .any(|k| k.contains("\"b\"") || k.contains("\"c\""))
+        );
     }
 
     #[test]
@@ -197,8 +222,14 @@ mod tests {
         builder.add(&json!({ "Duration": { "$time": 5000 }, "CapturedAt": { "$dateTime": 1_737_000_000_000i64 } }));
         let (schema, counts) = builder.into_parts();
 
-        assert_eq!(schema["Duration"], json!({ "type": "time", "isArray": false }));
-        assert_eq!(schema["CapturedAt"], json!({ "type": "dateTime", "isArray": false }));
+        assert_eq!(
+            schema["Duration"],
+            json!({ "type": "time", "isArray": false })
+        );
+        assert_eq!(
+            schema["CapturedAt"],
+            json!({ "type": "dateTime", "isArray": false })
+        );
         // The marker unwraps to its inner millisecond number for value counting.
         assert_eq!(counts["[\"Duration\"]"]["5000"], (json!(5000), 1));
     }

@@ -237,7 +237,10 @@ impl ScreenRecorder for WindowsRecorder {
             return Vec::new();
         }
 
-        let probe_path = std::env::temp_dir().join(format!(".rosemyne-codec-probe-{}.mp4", rand::random::<u32>()));
+        let probe_path = std::env::temp_dir().join(format!(
+            ".rosemyne-codec-probe-{}.mp4",
+            rand::random::<u32>()
+        ));
         let available: Vec<VideoCodec> = [VideoCodec::H264, VideoCodec::H265]
             .into_iter()
             .filter(|codec| {

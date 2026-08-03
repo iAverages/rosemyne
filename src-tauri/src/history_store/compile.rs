@@ -25,26 +25,44 @@ pub fn compile(node: &FilterNode) -> CompiledFilter {
 /// `prefix` is the absolute path of the enclosing scopes; condition paths are relative to it.
 fn compile_node(node: &FilterNode, prefix: &[String]) -> CompiledFilter {
     match node {
-        FilterNode::Group { relation, scope, children } => {
+        FilterNode::Group {
+            relation,
+            scope,
+            children,
+        } => {
             if children.is_empty() {
                 return literal("1", true);
             }
             let child_prefix = joined(prefix, scope);
-            let parts: Vec<CompiledFilter> =
-                children.iter().map(|child| compile_node(child, &child_prefix)).collect();
-            let joiner = if *relation == RELATION_OR { " OR " } else { " AND " };
+            let parts: Vec<CompiledFilter> = children
+                .iter()
+                .map(|child| compile_node(child, &child_prefix))
+                .collect();
+            let joiner = if *relation == RELATION_OR {
+                " OR "
+            } else {
+                " AND "
+            };
             // `tag_index` flattens arrays away; only a scoped AND over 2+ children loses precision to that.
             let same_element = !scope.is_empty() && *relation != RELATION_OR && children.len() > 1;
             CompiledFilter {
                 expr: format!(
                     "({})",
-                    parts.iter().map(|p| p.expr.as_str()).collect::<Vec<_>>().join(joiner)
+                    parts
+                        .iter()
+                        .map(|p| p.expr.as_str())
+                        .collect::<Vec<_>>()
+                        .join(joiner)
                 ),
                 exact: !same_element && parts.iter().all(|p| p.exact),
                 params: parts.into_iter().flat_map(|p| p.params).collect(),
             }
         }
-        FilterNode::Condition { path, operation, values } => {
+        FilterNode::Condition {
+            path,
+            operation,
+            values,
+        } => {
             if path.is_empty() || values.is_empty() {
                 return literal("1", true);
             }
@@ -301,7 +319,9 @@ fn compile_file_text_condition(column: &str, operation: u8, values: &[Value]) ->
                         preds.push("1".into());
                     } else {
                         let chars = s.chars().count() as i64;
-                        preds.push(format!("(length({column}) >= ? AND substr({column}, -?) = ?)"));
+                        preds.push(format!(
+                            "(length({column}) >= ? AND substr({column}, -?) = ?)"
+                        ));
                         params.push(SqlValue::Integer(chars));
                         params.push(SqlValue::Integer(chars));
                         params.push(SqlValue::Text(s.clone()));
@@ -349,7 +369,11 @@ fn is_known_operation(operation: u8) -> bool {
 }
 
 fn literal(expr: &str, exact: bool) -> CompiledFilter {
-    CompiledFilter { expr: expr.into(), params: Vec::new(), exact }
+    CompiledFilter {
+        expr: expr.into(),
+        params: Vec::new(),
+        exact,
+    }
 }
 
 pub struct IndexEntry {
@@ -416,7 +440,12 @@ fn push_entry(
 ) {
     let path_key = serde_json::to_string(path).expect("path is serializable");
     if seen.insert((path_key.clone(), kind, text.clone(), num.map(f64::to_bits))) {
-        out.push(IndexEntry { path: path_key, kind, text, num });
+        out.push(IndexEntry {
+            path: path_key,
+            kind,
+            text,
+            num,
+        });
     }
 }
 
@@ -451,7 +480,11 @@ mod tests {
     #[test]
     fn equals_compiles_to_index_subquery() {
         let compiled = compile(&condition(&["ProcessName"], EQUALS, vec![json!("firefox")]));
-        assert!(compiled.expr.contains("h.id IN (SELECT history_id FROM tag_index"));
+        assert!(
+            compiled
+                .expr
+                .contains("h.id IN (SELECT history_id FROM tag_index")
+        );
         assert!(compiled.expr.contains("value_text = ?"));
         assert_eq!(compiled.params.len(), 2);
         assert!(compiled.exact);
@@ -483,10 +516,14 @@ mod tests {
 
     #[test]
     fn group_exactness_requires_all_children_exact() {
-        let compiled = compile(&group(RELATION_OR, &[], vec![
-            condition(&["a"], EQUALS, vec![json!("x")]),
-            condition(&["b"], NOT_EQUALS, vec![json!("y")]),
-        ]));
+        let compiled = compile(&group(
+            RELATION_OR,
+            &[],
+            vec![
+                condition(&["a"], EQUALS, vec![json!("x")]),
+                condition(&["b"], NOT_EQUALS, vec![json!("y")]),
+            ],
+        ));
         assert!(compiled.expr.starts_with('('));
         assert!(compiled.expr.contains(" OR "));
         assert!(!compiled.exact);
@@ -494,23 +531,39 @@ mod tests {
 
     #[test]
     fn scope_prefixes_child_paths() {
-        let compiled = compile(&group(0, &["Windows"], vec![
-            condition(&["Window Name"], EQUALS, vec![json!("firefox")]),
-        ]));
-        assert_eq!(compiled.params[0], SqlValue::Text("[\"Windows\",\"Window Name\"]".into()));
+        let compiled = compile(&group(
+            0,
+            &["Windows"],
+            vec![condition(&["Window Name"], EQUALS, vec![json!("firefox")])],
+        ));
+        assert_eq!(
+            compiled.params[0],
+            SqlValue::Text("[\"Windows\",\"Window Name\"]".into())
+        );
 
-        let nested = compile(&group(0, &["Windows"], vec![
-            group(0, &["Tabs"], vec![condition(&["Title"], EQUALS, vec![json!("x")])]),
-        ]));
-        assert_eq!(nested.params[0], SqlValue::Text("[\"Windows\",\"Tabs\",\"Title\"]".into()));
+        let nested = compile(&group(
+            0,
+            &["Windows"],
+            vec![group(
+                0,
+                &["Tabs"],
+                vec![condition(&["Title"], EQUALS, vec![json!("x")])],
+            )],
+        ));
+        assert_eq!(
+            nested.params[0],
+            SqlValue::Text("[\"Windows\",\"Tabs\",\"Title\"]".into())
+        );
     }
 
     #[test]
     fn scoped_and_over_several_children_is_inexact() {
-        let children = || vec![
-            condition(&["Window Name"], EQUALS, vec![json!("firefox")]),
-            condition(&["Screenshot Percentage"], GREATER_THAN, vec![json!(0.5)]),
-        ];
+        let children = || {
+            vec![
+                condition(&["Window Name"], EQUALS, vec![json!("firefox")]),
+                condition(&["Screenshot Percentage"], GREATER_THAN, vec![json!(0.5)]),
+            ]
+        };
         assert!(!compile(&group(0, &["Windows"], children())).exact);
         // `∃e ∃child` is the same set as `∃child ∃e`, and one child needs no agreement.
         assert!(compile(&group(RELATION_OR, &["Windows"], children())).exact);
@@ -520,7 +573,11 @@ mod tests {
 
     #[test]
     fn unconfigured_condition_under_a_scope_matches_everything() {
-        let compiled = compile(&group(0, &["Windows"], vec![condition(&[], EQUALS, vec![json!("x")])]));
+        let compiled = compile(&group(
+            0,
+            &["Windows"],
+            vec![condition(&[], EQUALS, vec![json!("x")])],
+        ));
         assert_eq!(compiled.expr, "(1)");
         assert!(compiled.exact);
     }
@@ -536,7 +593,12 @@ mod tests {
             ],
         }));
 
-        let find = |path: &str| entries.iter().filter(|e| e.path == path).collect::<Vec<_>>();
+        let find = |path: &str| {
+            entries
+                .iter()
+                .filter(|e| e.path == path)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(find("[\"Focused\"]")[0].kind, "b");
         assert_eq!(find("[\"Focused\"]")[0].num, Some(1.0));
         assert!(find("[\"Missing\"]").is_empty());
@@ -552,7 +614,12 @@ mod tests {
             "CapturedAt": { "$dateTime": 1_737_000_000_000i64 },
         }));
 
-        let find = |path: &str| entries.iter().filter(|e| e.path == path).collect::<Vec<_>>();
+        let find = |path: &str| {
+            entries
+                .iter()
+                .filter(|e| e.path == path)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(find("[\"Duration\"]").len(), 1);
         assert_eq!(find("[\"Duration\"]")[0].kind, "n");
         assert_eq!(find("[\"Duration\"]")[0].num, Some(5000.0));

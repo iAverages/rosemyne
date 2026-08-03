@@ -14,7 +14,10 @@ pub enum MigrationError {
     IoError(std::io::Error),
     #[serde(serialize_with = "error_serialize")]
     SqliteError(rusqlite::Error),
-    InsufficientSpace { required: u64, available: u64 },
+    InsufficientSpace {
+        required: u64,
+        available: u64,
+    },
     TaskError(String),
 }
 

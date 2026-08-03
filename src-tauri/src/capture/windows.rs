@@ -330,7 +330,9 @@ static IS_WINDOWS_11: LazyLock<bool> = LazyLock::new(|| {
 
     // Unlike GetVersionEx this isn't subject to compatibility shimming.
     if unsafe { RtlGetVersion(&mut info) }.is_err() {
-        eprintln!("RtlGetVersion failed, assuming pre-Windows 11 and leaving window borders intact");
+        eprintln!(
+            "RtlGetVersion failed, assuming pre-Windows 11 and leaving window borders intact"
+        );
         return false;
     }
 

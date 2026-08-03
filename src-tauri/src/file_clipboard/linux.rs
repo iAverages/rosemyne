@@ -4,8 +4,8 @@ use std::process::{Command, Stdio};
 
 /// Advertises the file as a `text/uri-list`, the cross-desktop paste-as-file format.
 pub fn copy_file(path: &Path) -> Result<(), String> {
-    let uri = url::Url::from_file_path(path)
-        .map_err(|_| "The file path is not absolute".to_string())?;
+    let uri =
+        url::Url::from_file_path(path).map_err(|_| "The file path is not absolute".to_string())?;
 
     copy_via(
         ("wl-copy", &["--type", "text/uri-list"]),
@@ -16,7 +16,11 @@ pub fn copy_file(path: &Path) -> Result<(), String> {
 
 /// Writes plain text.
 pub fn copy_text(text: &str) -> Result<(), String> {
-    copy_via(("wl-copy", &[]), ("xclip", &["-selection", "clipboard"]), text)
+    copy_via(
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        text,
+    )
 }
 
 /// Pipes the payload through wl-copy (Wayland) or xclip (X11), preferring the

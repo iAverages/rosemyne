@@ -1,10 +1,16 @@
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 use crate::{
-    HistoryStoreHandler, SettingsHandler, emit_on_main_thread,
+    HistoryStoreHandler, SettingsHandler,
     capture_overlay::{disable_window_dragging, exclude_from_capture},
-    screen_manager::{commands::monitor_identity, screenshot_manager::HistoryItemType, window::WindowBounds},
+    emit_on_main_thread,
+    screen_manager::{
+        commands::monitor_identity, screenshot_manager::HistoryItemType, window::WindowBounds,
+    },
 };
 
 use super::{CAPTURE_PREVIEW_LABEL, PreviewClickAction, PreviewCorner};
@@ -31,25 +37,32 @@ pub fn create_capture_preview_window(app_handle: &AppHandle) {
     });
 
     if let Err(err) = result {
-        eprintln!("Failed to schedule the capture preview window creation: {}", err);
+        eprintln!(
+            "Failed to schedule the capture preview window creation: {}",
+            err
+        );
     }
 }
 
 fn create_window(app_handle: &AppHandle) -> Option<WebviewWindow> {
-    let window = WebviewWindowBuilder::new(app_handle, CAPTURE_PREVIEW_LABEL, WebviewUrl::App("/capture-preview".into()))
-        .title("Rosemyne capture preview")
-        .inner_size(1.0, 1.0)
-        .visible(false)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .focused(false)
-        .build();
+    let window = WebviewWindowBuilder::new(
+        app_handle,
+        CAPTURE_PREVIEW_LABEL,
+        WebviewUrl::App("/capture-preview".into()),
+    )
+    .title("Rosemyne capture preview")
+    .inner_size(1.0, 1.0)
+    .visible(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .focused(false)
+    .build();
 
     let window = match window {
         Ok(window) => window,
@@ -104,7 +117,10 @@ pub async fn show_capture_preview_window(
 ) -> Result<(), String> {
     let settings = settings_handle.read().await.get_capture_preview().clone();
 
-    if app_handle.get_webview_window(CAPTURE_PREVIEW_LABEL).is_none() {
+    if app_handle
+        .get_webview_window(CAPTURE_PREVIEW_LABEL)
+        .is_none()
+    {
         return Err("Capture preview window not found".into());
     }
 
@@ -113,11 +129,20 @@ pub async fn show_capture_preview_window(
 
     let margin_x = (settings.margin_x as f64 * scale_factor).round() as i32;
     let margin_y = (settings.margin_y as f64 * scale_factor).round() as i32;
-    let (x, y) = compute_position(&bounds, settings.corner, margin_x, margin_y, width as i32, height as i32);
+    let (x, y) = compute_position(
+        &bounds,
+        settings.corner,
+        margin_x,
+        margin_y,
+        width as i32,
+        height as i32,
+    );
 
     let handle = app_handle.clone();
     let result = app_handle.run_on_main_thread(move || {
-        let Some(window) = handle.get_webview_window(CAPTURE_PREVIEW_LABEL) else { return };
+        let Some(window) = handle.get_webview_window(CAPTURE_PREVIEW_LABEL) else {
+            return;
+        };
         let _ = window.set_size(PhysicalSize::new(width, height));
         let _ = window.set_position(PhysicalPosition::new(x, y));
         // Toggle off then on: setting `true` alone is a no-op and won't rejump it above the taskbar's band.
@@ -136,7 +161,14 @@ pub fn hide_capture_preview_window(app_handle: AppHandle) {
     }
 }
 
-fn compute_position(bounds: &WindowBounds, corner: PreviewCorner, margin_x: i32, margin_y: i32, width: i32, height: i32) -> (i32, i32) {
+fn compute_position(
+    bounds: &WindowBounds,
+    corner: PreviewCorner,
+    margin_x: i32,
+    margin_y: i32,
+    width: i32,
+    height: i32,
+) -> (i32, i32) {
     let x = match corner {
         PreviewCorner::TopLeft | PreviewCorner::BottomLeft => bounds.left + margin_x,
         PreviewCorner::TopRight | PreviewCorner::BottomRight => bounds.right - margin_x - width,
@@ -149,7 +181,10 @@ fn compute_position(bounds: &WindowBounds, corner: PreviewCorner, margin_x: i32,
 }
 
 /// Re-resolved by id on every show (not cached), since monitors can reconnect in a different order.
-fn resolve_monitor(app_handle: &AppHandle, monitor_id: &Option<String>) -> Option<(WindowBounds, f64)> {
+fn resolve_monitor(
+    app_handle: &AppHandle,
+    monitor_id: &Option<String>,
+) -> Option<(WindowBounds, f64)> {
     if let Some(id) = monitor_id {
         if let Ok(monitors) = app_handle.available_monitors() {
             let found = monitors.iter().enumerate().find_map(|(index, monitor)| {

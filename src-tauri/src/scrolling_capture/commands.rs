@@ -23,8 +23,8 @@ use crate::{
     screenshot_window::{WindowManager, manager_trait::ScreenshotWindowManager},
 };
 
-use super::ScrollManager;
 use super::ScrollDistance;
+use super::ScrollManager;
 use super::error::ScrollCaptureError;
 use super::result_window;
 use super::scroll_trait::ScrollInputManager;
@@ -249,7 +249,14 @@ async fn run_capture(
     capture_overlay::show_overlay_windows(app_handle, region_virtual.clone(), monitors);
     emit_on_main_thread!(app_handle, "scroll-capture://overlay-shown", ());
 
-    let outcome = capture_frames(mouse_handler, app_handle, &region_virtual, &overrides, handle).await;
+    let outcome = capture_frames(
+        mouse_handler,
+        app_handle,
+        &region_virtual,
+        &overrides,
+        handle,
+    )
+    .await;
 
     capture_overlay::hide_overlay_windows(app_handle);
     emit_on_main_thread!(app_handle, "scroll-capture://overlay-hidden", ());
@@ -339,12 +346,16 @@ async fn capture_frames(
             return Ok(LoopOutcome::Cancelled);
         }
 
-        let frame = CapManager::capture(region)
-            .map_err(|err| ScrollCaptureError::Failed(format!("Failed to capture a frame: {err}")))?;
+        let frame = CapManager::capture(region).map_err(|err| {
+            ScrollCaptureError::Failed(format!("Failed to capture a frame: {err}"))
+        })?;
 
         // Byte-identical to the last frame, scrolling produced no visible
         // change, so the bottom (or a non-scrollable target) has been reached.
-        if last_raw.as_ref().is_some_and(|last| last.as_raw() == frame.as_raw()) {
+        if last_raw
+            .as_ref()
+            .is_some_and(|last| last.as_raw() == frame.as_raw())
+        {
             break;
         }
 
@@ -392,7 +403,9 @@ const ASSUMED_PIXELS_PER_WHEEL_NOTCH: f32 = 100.0;
 
 fn notches_for_distance(region_height: i32, distance: ScrollDistance) -> i32 {
     let target_px = match distance {
-        ScrollDistance::Percent(percent) => region_height as f32 * (percent.min(100) as f32 / 100.0),
+        ScrollDistance::Percent(percent) => {
+            region_height as f32 * (percent.min(100) as f32 / 100.0)
+        }
         ScrollDistance::Pixels(pixels) => pixels as f32,
     };
 
@@ -400,14 +413,17 @@ fn notches_for_distance(region_height: i32, distance: ScrollDistance) -> i32 {
 }
 
 fn encode_frame(frame: &RgbaImage) -> Result<Vec<u8>, ScrollCaptureError> {
-    encode_image_as(frame, ImageFormat::WebP)
-        .map_err(|err| ScrollCaptureError::Failed(format!("Failed to encode a captured frame: {err}")))
+    encode_image_as(frame, ImageFormat::WebP).map_err(|err| {
+        ScrollCaptureError::Failed(format!("Failed to encode a captured frame: {err}"))
+    })
 }
 
 fn decode_frame(bytes: &[u8]) -> Result<RgbaImage, ScrollCaptureError> {
     image::load_from_memory_with_format(bytes, ImageFormat::WebP)
         .map(|image| image.into_rgba8())
-        .map_err(|err| ScrollCaptureError::Failed(format!("Failed to decode a captured frame: {err}")))
+        .map_err(|err| {
+            ScrollCaptureError::Failed(format!("Failed to decode a captured frame: {err}"))
+        })
 }
 
 fn decode_frames(frames: &[Vec<u8>]) -> Result<Vec<RgbaImage>, ScrollCaptureError> {
@@ -429,11 +445,13 @@ async fn stitch_frames(
             .match_mode(match_mode)
             .crop(crop)
             .build()
-            .map_err(|err| ScrollCaptureError::Failed(format!("Failed to prepare the stitch: {err}")))?;
+            .map_err(|err| {
+                ScrollCaptureError::Failed(format!("Failed to prepare the stitch: {err}"))
+            })?;
 
-        let (image, _positions) = stitcher
-            .stitch_blocking()
-            .map_err(|err| ScrollCaptureError::Failed(format!("Failed to stitch the captured frames: {err}")))?;
+        let (image, _positions) = stitcher.stitch_blocking().map_err(|err| {
+            ScrollCaptureError::Failed(format!("Failed to stitch the captured frames: {err}"))
+        })?;
 
         Ok::<_, ScrollCaptureError>(image)
     })
@@ -448,14 +466,18 @@ async fn stitch_frames(
 pub async fn get_scroll_capture_session(
     pending: State<'_, PendingScrollCaptureHandler>,
 ) -> Result<Option<ScrollCaptureSession>, ()> {
-    Ok(pending.read().await.as_ref().map(|(session_id, session)| ScrollCaptureSession {
-        session_id: *session_id,
-        image_id: session.current_image_id,
-        width: session.width,
-        height: session.height,
-        frame_count: session.frame_count,
-        default_params: session.default_params,
-    }))
+    Ok(pending
+        .read()
+        .await
+        .as_ref()
+        .map(|(session_id, session)| ScrollCaptureSession {
+            session_id: *session_id,
+            image_id: session.current_image_id,
+            width: session.width,
+            height: session.height,
+            frame_count: session.frame_count,
+            default_params: session.default_params,
+        }))
 }
 
 /// Re-stitches an in-review session's frames with new parameters, swaps the
@@ -517,7 +539,11 @@ pub async fn restitch_scroll_capture(
     session.width = width;
     session.height = height;
 
-    Ok(RestitchResult { image_id: new_image_id, width, height })
+    Ok(RestitchResult {
+        image_id: new_image_id,
+        width,
+        height,
+    })
 }
 
 /// Ends a review session: frees the held frames and drops whatever temp
@@ -536,7 +562,10 @@ async fn end_review(
     };
 
     if let Some(session) = session {
-        screenshot_manager.write().await.remove_image(&session.current_image_id);
+        screenshot_manager
+            .write()
+            .await
+            .remove_image(&session.current_image_id);
     }
 
     Ok(())
@@ -551,7 +580,10 @@ pub async fn discard_any_pending_review(
     let Some((_, session)) = pending.write().await.take() else {
         return;
     };
-    screenshot_manager.write().await.remove_image(&session.current_image_id);
+    screenshot_manager
+        .write()
+        .await
+        .remove_image(&session.current_image_id);
 }
 
 /// Discards the review session (frames + temp image) and closes the result

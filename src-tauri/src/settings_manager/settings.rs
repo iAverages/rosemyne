@@ -18,9 +18,7 @@ use crate::sound_manager::{SoundKind, SoundSettings};
 /// Tolerant per-element parse: a binding whose shape no longer fits (e.g. a
 /// legacy shortcut from before the method/id reshape) is dropped instead of
 /// failing the whole settings file and taking uploaders/general down with it.
-fn deserialize_lenient_shortcuts<'de, D>(
-    deserializer: D,
-) -> Result<Vec<ShortcutBinding>, D::Error>
+fn deserialize_lenient_shortcuts<'de, D>(deserializer: D) -> Result<Vec<ShortcutBinding>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -135,12 +133,7 @@ impl Settings {
     }
 
     pub fn remove_shortcut(&mut self, id: &str) -> Result<(), SettingsError> {
-        if let Some(index) = self
-            .user_settings
-            .shortcuts
-            .iter()
-            .position(|s| s.id == id)
-        {
+        if let Some(index) = self.user_settings.shortcuts.iter().position(|s| s.id == id) {
             let old_shortcut = self.user_settings.shortcuts.remove(index);
             old_shortcut.unregister(&self.app_handle)?;
             self.save_settings()?;
@@ -227,7 +220,10 @@ impl Settings {
         &self.user_settings.overlay_defaults
     }
 
-    pub fn set_overlay_defaults(&mut self, overlay_defaults: OverlayDefaultOverrides) -> Result<(), SettingsError> {
+    pub fn set_overlay_defaults(
+        &mut self,
+        overlay_defaults: OverlayDefaultOverrides,
+    ) -> Result<(), SettingsError> {
         self.user_settings.overlay_defaults = overlay_defaults;
         self.save_settings()
     }
@@ -236,7 +232,10 @@ impl Settings {
         &self.user_settings.capture_preview
     }
 
-    pub fn set_capture_preview(&mut self, capture_preview: CapturePreviewSettings) -> Result<(), SettingsError> {
+    pub fn set_capture_preview(
+        &mut self,
+        capture_preview: CapturePreviewSettings,
+    ) -> Result<(), SettingsError> {
         self.user_settings.capture_preview = capture_preview;
         self.save_settings()
     }
@@ -245,22 +244,40 @@ impl Settings {
         &self.user_settings.scrolling_capture
     }
 
-    pub fn set_scrolling_capture(&mut self, scrolling_capture: ScrollingCaptureSettings) -> Result<(), SettingsError> {
+    pub fn set_scrolling_capture(
+        &mut self,
+        scrolling_capture: ScrollingCaptureSettings,
+    ) -> Result<(), SettingsError> {
         self.user_settings.scrolling_capture = scrolling_capture;
         self.save_settings()
     }
 
-    pub fn set_sound_enabled(&mut self, kind: SoundKind, enabled: bool) -> Result<(), SettingsError> {
+    pub fn set_sound_enabled(
+        &mut self,
+        kind: SoundKind,
+        enabled: bool,
+    ) -> Result<(), SettingsError> {
         self.user_settings.sound.get_mut(kind).enabled = enabled;
         self.save_settings()
     }
 
-    pub fn set_instant_capture_sound_enabled(&mut self, kind: SoundKind, enabled: bool) -> Result<(), SettingsError> {
-        self.user_settings.sound.get_mut(kind).instant_capture_enabled = enabled;
+    pub fn set_instant_capture_sound_enabled(
+        &mut self,
+        kind: SoundKind,
+        enabled: bool,
+    ) -> Result<(), SettingsError> {
+        self.user_settings
+            .sound
+            .get_mut(kind)
+            .instant_capture_enabled = enabled;
         self.save_settings()
     }
 
-    pub fn set_sound_custom_file(&mut self, kind: SoundKind, file_name: Option<String>) -> Result<(), SettingsError> {
+    pub fn set_sound_custom_file(
+        &mut self,
+        kind: SoundKind,
+        file_name: Option<String>,
+    ) -> Result<(), SettingsError> {
         self.user_settings.sound.get_mut(kind).custom_file = file_name;
         self.save_settings()
     }

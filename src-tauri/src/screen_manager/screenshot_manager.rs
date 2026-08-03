@@ -133,10 +133,18 @@ pub fn encode_image_as(image: &RgbaImage, format: ImageFormat) -> Result<Vec<u8>
     // A few encoders reject Rgba8 outright (no alpha support, or a different
     // bit depth entirely), so convert to whatever color type they actually accept.
     match format {
-        ImageFormat::Jpeg => DynamicImage::ImageRgba8(image.clone()).to_rgb8().write_to(&mut bytes, format)?,
-        ImageFormat::Hdr => DynamicImage::ImageRgba8(image.clone()).to_rgb32f().write_to(&mut bytes, format)?,
-        ImageFormat::OpenExr => DynamicImage::ImageRgba8(image.clone()).to_rgba32f().write_to(&mut bytes, format)?,
-        ImageFormat::Farbfeld => DynamicImage::ImageRgba8(image.clone()).to_rgba16().write_to(&mut bytes, format)?,
+        ImageFormat::Jpeg => DynamicImage::ImageRgba8(image.clone())
+            .to_rgb8()
+            .write_to(&mut bytes, format)?,
+        ImageFormat::Hdr => DynamicImage::ImageRgba8(image.clone())
+            .to_rgb32f()
+            .write_to(&mut bytes, format)?,
+        ImageFormat::OpenExr => DynamicImage::ImageRgba8(image.clone())
+            .to_rgba32f()
+            .write_to(&mut bytes, format)?,
+        ImageFormat::Farbfeld => DynamicImage::ImageRgba8(image.clone())
+            .to_rgba16()
+            .write_to(&mut bytes, format)?,
         _ => image.write_to(&mut bytes, format)?,
     }
 
@@ -370,12 +378,18 @@ pub fn now_ms() -> u64 {
 impl TagValue {
     /// A duration, stored in milliseconds; filterable in the UI as `Time`.
     pub fn time_millis(ms: u64) -> Self {
-        TagValue::Map(HashMap::from([(TIME_TAG_KEY.to_string(), TagValue::Uint(ms as u128))]))
+        TagValue::Map(HashMap::from([(
+            TIME_TAG_KEY.to_string(),
+            TagValue::Uint(ms as u128),
+        )]))
     }
 
     /// A point in time, stored as milliseconds since the Unix epoch; filterable in the UI as `DateTime`.
     pub fn date_time_millis(ms: u64) -> Self {
-        TagValue::Map(HashMap::from([(DATE_TIME_TAG_KEY.to_string(), TagValue::Uint(ms as u128))]))
+        TagValue::Map(HashMap::from([(
+            DATE_TIME_TAG_KEY.to_string(),
+            TagValue::Uint(ms as u128),
+        )]))
     }
 }
 
@@ -402,9 +416,15 @@ mod tests {
             (ScreenshotImageFormat::Farbfeld, "farbfeld"),
         ];
         for (format, expected) in cases {
-            assert_eq!(serde_json::to_string(&format).unwrap(), format!("\"{expected}\""));
+            assert_eq!(
+                serde_json::to_string(&format).unwrap(),
+                format!("\"{expected}\"")
+            );
         }
-        assert_eq!(ScreenshotImageFormat::default(), ScreenshotImageFormat::Webp);
+        assert_eq!(
+            ScreenshotImageFormat::default(),
+            ScreenshotImageFormat::Webp
+        );
     }
 
     #[test]
@@ -427,9 +447,17 @@ mod tests {
             ScreenshotImageFormat::Farbfeld,
         ]
         .into_iter()
-        .filter_map(|format| encode_image_as(&image, format.as_image_format()).err().map(|err| format!("{format:?}: {err}")))
+        .filter_map(|format| {
+            encode_image_as(&image, format.as_image_format())
+                .err()
+                .map(|err| format!("{format:?}: {err}"))
+        })
         .collect();
 
-        assert!(failures.is_empty(), "formats failed to encode:\n{}", failures.join("\n"));
+        assert!(
+            failures.is_empty(),
+            "formats failed to encode:\n{}",
+            failures.join("\n")
+        );
     }
 }

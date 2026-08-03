@@ -7,7 +7,9 @@ use crate::SettingsHandler;
 use super::{SoundKind, SoundSetting, SoundSettings, play_now, sounds_dir};
 
 #[tauri::command]
-pub async fn get_sound_settings(settings_handle: State<'_, SettingsHandler>) -> Result<SoundSettings, ()> {
+pub async fn get_sound_settings(
+    settings_handle: State<'_, SettingsHandler>,
+) -> Result<SoundSettings, ()> {
     Ok(settings_handle.read().await.get_sound_settings().clone())
 }
 
@@ -56,7 +58,10 @@ pub async fn set_custom_sound(
         let _ = std::fs::remove_file(dest_dir.join(existing));
     }
 
-    let ext = source.extension().and_then(|ext| ext.to_str()).unwrap_or("bin");
+    let ext = source
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("bin");
     let file_name = format!("{}.{}", kind.file_stem(), ext);
     std::fs::copy(source, dest_dir.join(&file_name)).map_err(|err| err.to_string())?;
 
@@ -68,7 +73,10 @@ pub async fn set_custom_sound(
 }
 
 #[tauri::command]
-pub async fn reset_custom_sound(settings_handle: State<'_, SettingsHandler>, kind: SoundKind) -> Result<SoundSetting, String> {
+pub async fn reset_custom_sound(
+    settings_handle: State<'_, SettingsHandler>,
+    kind: SoundKind,
+) -> Result<SoundSetting, String> {
     let mut settings = settings_handle.write().await;
 
     if let Some(existing) = &settings.get_sound_settings().get(kind).custom_file {
@@ -96,8 +104,16 @@ pub async fn set_sound_volume(
 }
 
 #[tauri::command]
-pub async fn preview_sound(settings_handle: State<'_, SettingsHandler>, kind: SoundKind) -> Result<(), ()> {
-    let setting = settings_handle.read().await.get_sound_settings().get(kind).clone();
+pub async fn preview_sound(
+    settings_handle: State<'_, SettingsHandler>,
+    kind: SoundKind,
+) -> Result<(), ()> {
+    let setting = settings_handle
+        .read()
+        .await
+        .get_sound_settings()
+        .get(kind)
+        .clone();
     play_now(kind, setting.custom_file, setting.volume);
     Ok(())
 }

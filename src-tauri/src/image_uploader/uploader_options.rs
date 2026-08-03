@@ -28,7 +28,12 @@ pub struct UploadFile {
 
 impl UploadFile {
     pub fn from_file_name(name: String, bytes: Vec<u8>) -> Self {
-        let mime = match name.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        let mime = match name
+            .rsplit('.')
+            .next()
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
             Some("png") => "image/png",
             Some("jpg") | Some("jpeg") => "image/jpeg",
             Some("webp") => "image/webp",
@@ -72,7 +77,10 @@ fn substitute_json(
     match value {
         serde_json::Value::String(text) => serde_json::Value::String(substitute(text, vars)),
         serde_json::Value::Array(items) => serde_json::Value::Array(
-            items.iter().map(|item| substitute_json(item, vars)).collect(),
+            items
+                .iter()
+                .map(|item| substitute_json(item, vars))
+                .collect(),
         ),
         serde_json::Value::Object(map) => serde_json::Value::Object(
             map.iter()
@@ -346,9 +354,16 @@ impl UploaderOptions {
         let body_summary = match &self.body_handler {
             UploaderBodyHandler::None => "(no body)".to_string(),
             UploaderBodyHandler::Binary => {
-                format!("(binary image data, {} bytes, {})", file.bytes.len(), file.mime)
+                format!(
+                    "(binary image data, {} bytes, {})",
+                    file.bytes.len(),
+                    file.mime
+                )
             }
-            UploaderBodyHandler::FormData { file_name, extra_fields } => {
+            UploaderBodyHandler::FormData {
+                file_name,
+                extra_fields,
+            } => {
                 let mut parts = vec![format!(
                     "{}: <{} bytes, {}>",
                     substitute(file_name, &vars),
@@ -356,7 +371,11 @@ impl UploaderOptions {
                     file.mime
                 )];
                 for kv in extra_fields.iter().flatten() {
-                    parts.push(format!("{}: {}", substitute(&kv.key, &vars), substitute(&kv.value, &vars)));
+                    parts.push(format!(
+                        "{}: {}",
+                        substitute(&kv.key, &vars),
+                        substitute(&kv.value, &vars)
+                    ));
                 }
                 format!("multipart/form-data:\n{}", parts.join("\n"))
             }
@@ -365,7 +384,13 @@ impl UploaderOptions {
             }
             UploaderBodyHandler::FormUrlEncoded(fields) => fields
                 .iter()
-                .map(|kv| format!("{}={}", substitute(&kv.key, &vars), substitute(&kv.value, &vars)))
+                .map(|kv| {
+                    format!(
+                        "{}={}",
+                        substitute(&kv.key, &vars),
+                        substitute(&kv.value, &vars)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("&"),
         };
@@ -444,7 +469,10 @@ pub async fn execute_and_capture(
 
     let request = request_builder
         .build()
-        .map_err(|error| UploaderError::RequestFailed { request: fallback_snapshot(), error })?;
+        .map_err(|error| UploaderError::RequestFailed {
+            request: fallback_snapshot(),
+            error,
+        })?;
 
     let snapshot = RequestSnapshot {
         method: request.method().to_string(),
@@ -452,7 +480,12 @@ pub async fn execute_and_capture(
         headers: request
             .headers()
             .iter()
-            .map(|(name, value)| (name.to_string(), value.to_str().unwrap_or("<binary>").to_string()))
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    value.to_str().unwrap_or("<binary>").to_string(),
+                )
+            })
             .collect(),
         body: body_summary,
     };
@@ -460,19 +493,30 @@ pub async fn execute_and_capture(
     let response = client
         .execute(request)
         .await
-        .map_err(|error| UploaderError::RequestFailed { request: snapshot.clone(), error })?;
+        .map_err(|error| UploaderError::RequestFailed {
+            request: snapshot.clone(),
+            error,
+        })?;
 
     let status = response.status();
     let response_headers: Vec<(String, String)> = response
         .headers()
         .iter()
-        .map(|(name, value)| (name.to_string(), value.to_str().unwrap_or("<binary>").to_string()))
+        .map(|(name, value)| {
+            (
+                name.to_string(),
+                value.to_str().unwrap_or("<binary>").to_string(),
+            )
+        })
         .collect();
 
     let body = response
         .text()
         .await
-        .map_err(|error| UploaderError::RequestFailed { request: snapshot.clone(), error })?;
+        .map_err(|error| UploaderError::RequestFailed {
+            request: snapshot.clone(),
+            error,
+        })?;
 
     if !status.is_success() {
         return Err(UploaderError::HttpError {

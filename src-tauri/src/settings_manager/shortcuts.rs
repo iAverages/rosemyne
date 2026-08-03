@@ -49,7 +49,9 @@ pub enum ShortcutMethod {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum CaptureTarget {
-    Monitor { id: String },
+    Monitor {
+        id: String,
+    },
     Region {
         x: i32,
         y: i32,

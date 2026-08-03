@@ -34,7 +34,10 @@ pub fn show_result_window(app_handle: &AppHandle) {
     .build();
 
     if let Err(err) = result {
-        eprintln!("Failed to create the scrolling-capture result window: {}", err);
+        eprintln!(
+            "Failed to create the scrolling-capture result window: {}",
+            err
+        );
     }
 }
 
@@ -54,5 +57,8 @@ fn default_size(app_handle: &AppHandle) -> (f64, f64) {
     let logical_width = monitor.size().width as f64 / scale;
     let logical_height = monitor.size().height as f64 / scale;
 
-    ((logical_width * 0.9).min(MAX_WIDTH), (logical_height * 0.85).min(MAX_HEIGHT))
+    (
+        (logical_width * 0.9).min(MAX_WIDTH),
+        (logical_height * 0.85).min(MAX_HEIGHT),
+    )
 }

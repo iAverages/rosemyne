@@ -104,7 +104,12 @@ where
 
     let thread = std::thread::spawn(move || run_capture(stop_rx, ready_tx, sink, format));
 
-    PendingLoopback { stop_tx, thread: Some(thread), ready_rx, format }
+    PendingLoopback {
+        stop_tx,
+        thread: Some(thread),
+        ready_rx,
+        format,
+    }
 }
 
 fn run_capture<F>(
@@ -149,8 +154,12 @@ fn run_capture<F>(
         let _ = stream.play();
     }
 
-    let mut converter =
-        Converter::new(device_channels, device_rate, format.channels, format.sample_rate);
+    let mut converter = Converter::new(
+        device_channels,
+        device_rate,
+        format.channels,
+        format.sample_rate,
+    );
 
     let input = match supported.sample_format() {
         SampleFormat::F32 => device.build_input_stream(
@@ -246,7 +255,10 @@ impl Converter {
         if (self.step - 1.0).abs() < f64::EPSILON {
             for frame in 0..frames as isize {
                 for ch in 0..self.out_channels {
-                    push_i16(&mut self.out, channel_at(data, self.in_channels, &prev, frame, ch));
+                    push_i16(
+                        &mut self.out,
+                        channel_at(data, self.in_channels, &prev, frame, ch),
+                    );
                 }
             }
         } else {
@@ -274,7 +286,13 @@ impl Converter {
     }
 }
 
-fn channel_at(data: &[f32], in_channels: usize, prev: &[f32; 2], frame: isize, out_ch: usize) -> f32 {
+fn channel_at(
+    data: &[f32],
+    in_channels: usize,
+    prev: &[f32; 2],
+    frame: isize,
+    out_ch: usize,
+) -> f32 {
     if frame < 0 {
         prev[out_ch.min(1)]
     } else {

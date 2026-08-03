@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::error_serializers::error_serialize;
-use crate::screen_manager::screenshot_manager::{HistoryItemType, ImageHistoryData, TagValue, encode_image_as};
+use crate::screen_manager::screenshot_manager::{
+    HistoryItemType, ImageHistoryData, TagValue, encode_image_as,
+};
 
 use super::compile::{collect_index_entries, compile};
 use super::filter::{FilterNode, FilterSlot, register_filter_match};
@@ -56,11 +58,9 @@ CREATE TABLE IF NOT EXISTS saved_filters (
   filter TEXT NOT NULL
 );";
 
-const COLUMNS: &str =
-    "file_name, file_path, type, date_time_ms, host, url, deletion_url, tags, file_size, upload_error";
+const COLUMNS: &str = "file_name, file_path, type, date_time_ms, host, url, deletion_url, tags, file_size, upload_error";
 
-const INSERT_TAG_INDEX: &str =
-    "INSERT INTO tag_index (history_id, path, kind, value_text, value_num) VALUES (?1, ?2, ?3, ?4, ?5)";
+const INSERT_TAG_INDEX: &str = "INSERT INTO tag_index (history_id, path, kind, value_text, value_num) VALUES (?1, ?2, ?3, ?4, ?5)";
 
 // Bumped when the derived tables change shape so existing databases rebuild.
 // Just needs to change whenever the shape does, not a meaningful version count.
@@ -107,7 +107,10 @@ pub struct HistorySort {
 
 impl Default for HistorySort {
     fn default() -> Self {
-        Self { field: SortField::Date, direction: SortDirection::Desc }
+        Self {
+            field: SortField::Date,
+            direction: SortDirection::Desc,
+        }
     }
 }
 
@@ -146,11 +149,16 @@ impl HistoryStore {
         })
     }
 
-    pub fn get_by_file_name(&self, file_name: &str) -> Result<Option<ImageHistoryData>, HistoryError> {
+    pub fn get_by_file_name(
+        &self,
+        file_name: &str,
+    ) -> Result<Option<ImageHistoryData>, HistoryError> {
         let inner = self.lock();
         let entry = inner
             .conn
-            .prepare_cached(&format!("SELECT {COLUMNS} FROM history WHERE file_name = ?1"))?
+            .prepare_cached(&format!(
+                "SELECT {COLUMNS} FROM history WHERE file_name = ?1"
+            ))?
             .query_row([file_name], row_to_entry)
             .optional()?;
         Ok(entry)
@@ -161,7 +169,9 @@ impl HistoryStore {
     pub fn save_rendered(
         &self,
         image: &RgbaImage,
-        tags: Option<std::collections::HashMap<String, crate::screen_manager::screenshot_manager::TagValue>>,
+        tags: Option<
+            std::collections::HashMap<String, crate::screen_manager::screenshot_manager::TagValue>,
+        >,
         upload_template: Option<&str>,
         file_name_template: Option<&str>,
         format: crate::screen_manager::screenshot_manager::ScreenshotImageFormat,
@@ -169,7 +179,12 @@ impl HistoryStore {
         let inner = self.lock();
         let date_time = Utc::now();
         let local_time = date_time.with_timezone(&Local);
-        let dir = expand_save_dir(&inner.base_path, upload_template, local_time, HistoryItemType::Image);
+        let dir = expand_save_dir(
+            &inner.base_path,
+            upload_template,
+            local_time,
+            HistoryItemType::Image,
+        );
         std::fs::create_dir_all(&dir)?;
 
         let tags_value = tags
@@ -188,7 +203,8 @@ impl HistoryStore {
         )?;
         let file_path = dir.join(&file_name);
 
-        let bytes = encode_image_as(image, format.as_image_format()).map_err(|err| HistoryError::Encode(err.to_string()))?;
+        let bytes = encode_image_as(image, format.as_image_format())
+            .map_err(|err| HistoryError::Encode(err.to_string()))?;
         std::fs::write(&file_path, &bytes)?;
         let file_size = bytes.len() as u64;
 
@@ -223,7 +239,9 @@ impl HistoryStore {
         &self,
         temp_path: &Path,
         thumbnail: Option<&RgbaImage>,
-        tags: Option<std::collections::HashMap<String, crate::screen_manager::screenshot_manager::TagValue>>,
+        tags: Option<
+            std::collections::HashMap<String, crate::screen_manager::screenshot_manager::TagValue>,
+        >,
         upload_template: Option<&str>,
         file_name_template: Option<&str>,
         width: u32,
@@ -232,7 +250,12 @@ impl HistoryStore {
         let inner = self.lock();
         let date_time = Utc::now();
         let local_time = date_time.with_timezone(&Local);
-        let dir = expand_save_dir(&inner.base_path, upload_template, local_time, HistoryItemType::Video);
+        let dir = expand_save_dir(
+            &inner.base_path,
+            upload_template,
+            local_time,
+            HistoryItemType::Video,
+        );
         std::fs::create_dir_all(&dir)?;
 
         let tags_value = tags
@@ -299,7 +322,9 @@ impl HistoryStore {
     pub fn save_thumbnail_bytes(&self, file_name: &str, bytes: &[u8]) -> Result<(), HistoryError> {
         let inner = self.lock();
         if !name_exists(&inner.conn, file_name)? {
-            return Err(HistoryError::Task(format!("{file_name} is not in the history")));
+            return Err(HistoryError::Task(format!(
+                "{file_name} is not in the history"
+            )));
         }
 
         std::fs::create_dir_all(inner.base_path.join("thumbnails"))?;
@@ -311,13 +336,18 @@ impl HistoryStore {
     /// thumbnail on disk yet, lets the frontend backfill thumbnails for big
     /// imported videos right after import instead of waiting for the user to
     /// scroll past each one (thumbnail generation itself is client-side).
-    pub fn videos_missing_thumbnail(&self, min_size_bytes: u64) -> Result<Vec<String>, HistoryError> {
+    pub fn videos_missing_thumbnail(
+        &self,
+        min_size_bytes: u64,
+    ) -> Result<Vec<String>, HistoryError> {
         let inner = self.lock();
         let mut stmt = inner
             .conn
             .prepare("SELECT file_name FROM history WHERE type = 'video' AND file_size >= ?1")?;
         let names = stmt
-            .query_map(params![min_size_bytes as i64], |row| row.get::<_, String>(0))?
+            .query_map(params![min_size_bytes as i64], |row| {
+                row.get::<_, String>(0)
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         Ok(names
@@ -517,8 +547,12 @@ impl HistoryStore {
             Err(err) => eprintln!("Failed to delete the thumbnail for {file_name}: {err}"),
         }
 
-        inner.conn.execute("DELETE FROM history WHERE file_name = ?1", [file_name])?;
-        inner.conn.execute("DELETE FROM tag_index WHERE history_id = ?1", [history_id])?;
+        inner
+            .conn
+            .execute("DELETE FROM history WHERE file_name = ?1", [file_name])?;
+        inner
+            .conn
+            .execute("DELETE FROM tag_index WHERE history_id = ?1", [history_id])?;
 
         if let Some(raw) = tags_raw {
             if let Ok(tags_value) = serde_json::from_str::<Value>(&raw) {
@@ -558,7 +592,9 @@ impl HistoryStore {
             .optional()?;
 
         let Some((history_id, old_tags_raw)) = row else {
-            return Err(HistoryError::Task(format!("{file_name} is not in the history")));
+            return Err(HistoryError::Task(format!(
+                "{file_name} is not in the history"
+            )));
         };
 
         if let Some(raw) = old_tags_raw {
@@ -566,13 +602,20 @@ impl HistoryStore {
                 unrecord_tags(&inner.conn, &old_tags_value)?;
             }
         }
-        inner.conn.execute("DELETE FROM tag_index WHERE history_id = ?1", [history_id])?;
+        inner
+            .conn
+            .execute("DELETE FROM tag_index WHERE history_id = ?1", [history_id])?;
 
         let tags = tags.filter(|map| !map.is_empty());
-        let tags_value = tags.as_ref().map(|map| serde_json::to_value(map).unwrap_or(Value::Null));
+        let tags_value = tags
+            .as_ref()
+            .map(|map| serde_json::to_value(map).unwrap_or(Value::Null));
         let tags_json = tags_value.as_ref().map(|value| value.to_string());
 
-        inner.conn.execute("UPDATE history SET tags = ?1 WHERE id = ?2", params![tags_json, history_id])?;
+        inner.conn.execute(
+            "UPDATE history SET tags = ?1 WHERE id = ?2",
+            params![tags_json, history_id],
+        )?;
 
         if let Some(tags_value) = &tags_value {
             record_tag_index_and_counts(&inner.conn, history_id, tags_value)?;
@@ -584,12 +627,19 @@ impl HistoryStore {
 
         inner
             .conn
-            .prepare_cached(&format!("SELECT {COLUMNS} FROM history WHERE file_name = ?1"))?
+            .prepare_cached(&format!(
+                "SELECT {COLUMNS} FROM history WHERE file_name = ?1"
+            ))?
             .query_row([file_name], row_to_entry)
             .map_err(HistoryError::from)
     }
 
-    pub fn set_upload_result(&self, file_name: &str, host: &str, url: &str) -> Result<(), HistoryError> {
+    pub fn set_upload_result(
+        &self,
+        file_name: &str,
+        host: &str,
+        url: &str,
+    ) -> Result<(), HistoryError> {
         self.lock().conn.execute(
             "UPDATE history SET host = ?1, url = ?2, upload_error = NULL WHERE file_name = ?3",
             params![host, url, file_name],
@@ -630,7 +680,9 @@ impl HistoryStore {
     pub fn save_filter(&self, name: &str, filter: &Value) -> Result<(), HistoryError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(HistoryError::InvalidInput("filter name can't be empty".into()));
+            return Err(HistoryError::InvalidInput(
+                "filter name can't be empty".into(),
+            ));
         }
 
         let inner = self.lock();
@@ -681,7 +733,9 @@ impl HistoryStore {
 
         let mut where_expr = compiled.expr;
         if !compiled.exact {
-            where_expr.push_str(" AND filter_match(tags, file_name, file_path, type, date_time_ms, file_size)");
+            where_expr.push_str(
+                " AND filter_match(tags, file_name, file_path, type, date_time_ms, file_size)",
+            );
         }
 
         let total = match cursor {
@@ -689,7 +743,9 @@ impl HistoryStore {
             None => {
                 let count: i64 = inner
                     .conn
-                    .prepare_cached(&format!("SELECT COUNT(*) FROM history AS h WHERE {where_expr}"))?
+                    .prepare_cached(&format!(
+                        "SELECT COUNT(*) FROM history AS h WHERE {where_expr}"
+                    ))?
                     .query_row(params_from_iter(compiled.params.iter()), |row| row.get(0))?;
                 Some(count as u64)
             }
@@ -730,7 +786,9 @@ impl HistoryStore {
         }
         match sort.field {
             SortField::Date => sql.push_str(&format!(" ORDER BY date_time_ms {dir}, id {dir}")),
-            SortField::Name => sql.push_str(&format!(" ORDER BY file_name COLLATE NOCASE {dir}, id {dir}")),
+            SortField::Name => sql.push_str(&format!(
+                " ORDER BY file_name COLLATE NOCASE {dir}, id {dir}"
+            )),
         }
         sql.push_str(" LIMIT ?");
         query_params.push(SqlValue::Integer(limit as i64));
@@ -763,7 +821,11 @@ impl HistoryStore {
 
     /// Autocomplete values for one tag path (or virtual `$file` path), matched
     /// case-insensitively against the cached distinct values, most common first.
-    pub fn suggest_tag_values(&self, path: &[String], query: &str) -> Result<Vec<TagValueSuggestion>, HistoryError> {
+    pub fn suggest_tag_values(
+        &self,
+        path: &[String],
+        query: &str,
+    ) -> Result<Vec<TagValueSuggestion>, HistoryError> {
         let inner = self.lock();
         let pattern = format!("%{}%", escape_like(query));
 
@@ -786,7 +848,10 @@ impl HistoryStore {
             let mut stmt = inner.conn.prepare_cached(sql)?;
             let rows = stmt
                 .query_map([&pattern], |row| {
-                    Ok(TagValueSuggestion { value: Value::String(row.get(0)?), count: row.get(1)? })
+                    Ok(TagValueSuggestion {
+                        value: Value::String(row.get(0)?),
+                        count: row.get(1)?,
+                    })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             return Ok(rows);
@@ -829,7 +894,9 @@ impl HistoryStore {
             }),
         );
 
-        Ok(TagMetadata { schema: Value::Object(schema) })
+        Ok(TagMetadata {
+            schema: Value::Object(schema),
+        })
     }
 
     pub fn base_path(&self) -> PathBuf {
@@ -864,7 +931,11 @@ fn open_conn(base_path: &Path, filter_slot: FilterSlot) -> Result<Connection, Hi
 /// versioned built status is set only on success.
 fn ensure_metadata_built(conn: &mut Connection) -> rusqlite::Result<()> {
     let status: Option<String> = conn
-        .query_row("SELECT value FROM meta WHERE key = 'metadata_status'", [], |row| row.get(0))
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'metadata_status'",
+            [],
+            |row| row.get(0),
+        )
         .optional()?;
 
     if status.as_deref() == Some(METADATA_STATUS_BUILT) {
@@ -896,7 +967,8 @@ fn ensure_metadata_built(conn: &mut Connection) -> rusqlite::Result<()> {
     tx.execute("DELETE FROM tag_index", [])?;
     save_schema(&tx, &schema)?;
     {
-        let mut insert = tx.prepare("INSERT INTO tag_value_counts (path, value, count) VALUES (?1, ?2, ?3)")?;
+        let mut insert =
+            tx.prepare("INSERT INTO tag_value_counts (path, value, count) VALUES (?1, ?2, ?3)")?;
         for (path, values) in &counts {
             for (value_json, (_, count)) in values {
                 insert.execute(params![path, value_json, *count as i64])?;
@@ -904,7 +976,9 @@ fn ensure_metadata_built(conn: &mut Connection) -> rusqlite::Result<()> {
         }
         let mut index_insert = tx.prepare(INSERT_TAG_INDEX)?;
         for (history_id, entry) in &index_rows {
-            index_insert.execute(params![history_id, entry.path, entry.kind, entry.text, entry.num])?;
+            index_insert.execute(params![
+                history_id, entry.path, entry.kind, entry.text, entry.num
+            ])?;
         }
     }
     set_meta(&tx, "metadata_status", METADATA_STATUS_BUILT)?;
@@ -922,7 +996,11 @@ fn set_meta(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
 
 fn load_schema(conn: &Connection) -> rusqlite::Result<Map<String, Value>> {
     let raw: Option<String> = conn
-        .query_row("SELECT value FROM meta WHERE key = 'tag_schema'", [], |row| row.get(0))
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'tag_schema'",
+            [],
+            |row| row.get(0),
+        )
         .optional()?;
     Ok(raw
         .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
@@ -935,7 +1013,11 @@ fn save_schema(conn: &Connection, schema: &Map<String, Value>) -> rusqlite::Resu
 }
 
 /// Counts + `tag_index` only; callers rebuild the schema separately (`rebuild_schema`).
-fn record_tag_index_and_counts(conn: &Connection, history_id: i64, tags: &Value) -> rusqlite::Result<()> {
+fn record_tag_index_and_counts(
+    conn: &Connection,
+    history_id: i64,
+    tags: &Value,
+) -> rusqlite::Result<()> {
     for (path, scalar) in collect_scalars(tags) {
         conn.execute(
             "INSERT INTO tag_value_counts (path, value, count) VALUES (?1, ?2, 1) \
@@ -945,7 +1027,9 @@ fn record_tag_index_and_counts(conn: &Connection, history_id: i64, tags: &Value)
     }
     let mut index_insert = conn.prepare_cached(INSERT_TAG_INDEX)?;
     for entry in collect_index_entries(tags) {
-        index_insert.execute(params![history_id, entry.path, entry.kind, entry.text, entry.num])?;
+        index_insert.execute(params![
+            history_id, entry.path, entry.kind, entry.text, entry.num
+        ])?;
     }
     Ok(())
 }
@@ -992,7 +1076,9 @@ fn insert_history_row(
     let tags_json = tags_value.map(|value| value.to_string());
 
     conn.execute(
-        &format!("INSERT INTO history ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"),
+        &format!(
+            "INSERT INTO history ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+        ),
         params![
             file_name,
             file_path.to_string_lossy().into_owned(),
@@ -1036,7 +1122,10 @@ fn serialize_tags(
 }
 
 fn escape_like(query: &str) -> String {
-    query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+    query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 fn row_to_entry(row: &Row) -> rusqlite::Result<ImageHistoryData> {
@@ -1193,7 +1282,10 @@ fn push_literal(out: &mut String, literal: &str, drop_leading_separators: &mut b
 
 /// The window covering the largest share of the capture, from the saved tags.
 fn most_captured_window(tags: Option<&Value>) -> (String, String) {
-    let Some(windows) = tags.and_then(|t| t.get("Windows")).and_then(|w| w.as_array()) else {
+    let Some(windows) = tags
+        .and_then(|t| t.get("Windows"))
+        .and_then(|w| w.as_array())
+    else {
         return (String::new(), String::new());
     };
 
@@ -1210,8 +1302,16 @@ fn most_captured_window(tags: Option<&Value>) -> (String, String) {
 
     match best {
         Some((window, _)) => (
-            window.get("Process Name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-            window.get("Window Name").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            window
+                .get("Process Name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            window
+                .get("Window Name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
         ),
         None => (String::new(), String::new()),
     }
@@ -1232,7 +1332,10 @@ fn expand_random_tokens(input: &str) -> String {
         } else if let Some(spec) = after.strip_prefix(':') {
             match spec.find('}') {
                 Some(close) => {
-                    let count = spec[..close].parse::<usize>().map(|n| n.clamp(1, 32)).unwrap_or(8);
+                    let count = spec[..close]
+                        .parse::<usize>()
+                        .map(|n| n.clamp(1, 32))
+                        .unwrap_or(8);
                     out.push_str(&random_alphanumeric(count));
                     rest = &spec[close + 1..];
                 }
@@ -1261,9 +1364,19 @@ fn random_alphanumeric(count: usize) -> String {
 fn random_guid() -> String {
     let bytes: [u8; 16] = rand::random();
     let hex = |range: std::ops::Range<usize>| {
-        bytes[range].iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        bytes[range]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
     };
-    format!("{}-{}-{}-{}-{}", hex(0..4), hex(4..6), hex(6..8), hex(8..10), hex(10..16))
+    format!(
+        "{}-{}-{}-{}-{}",
+        hex(0..4),
+        hex(4..6),
+        hex(6..8),
+        hex(8..10),
+        hex(10..16)
+    )
 }
 
 /// Window titles can contain anything: swap out characters Windows forbids in
@@ -1283,7 +1396,11 @@ fn sanitize_file_name(name: &str) -> String {
     }
 
     let trimmed = cleaned.trim().trim_end_matches(['.', ' ']);
-    if trimmed.is_empty() { "screeny".to_string() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        "screeny".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// De-duplicated destination name for an imported file, preserving its original
@@ -1426,7 +1543,8 @@ mod tests {
     use std::collections::HashMap;
 
     fn temp_store() -> HistoryStore {
-        let dir = std::env::temp_dir().join(format!("rosemyne-store-test-{}", rand::random::<u64>()));
+        let dir =
+            std::env::temp_dir().join(format!("rosemyne-store-test-{}", rand::random::<u64>()));
         HistoryStore::new(dir).unwrap()
     }
 
@@ -1470,7 +1588,10 @@ mod tests {
     }
 
     fn process(name: &str) -> HashMap<String, TagValue> {
-        HashMap::from([("ProcessName".to_string(), TagValue::String(name.to_string()))])
+        HashMap::from([(
+            "ProcessName".to_string(),
+            TagValue::String(name.to_string()),
+        )])
     }
 
     #[test]
@@ -1490,12 +1611,16 @@ mod tests {
         assert_eq!(page.items[0].file_name, "c.png");
         assert_eq!(page.items[1].file_name, "b.png");
 
-        let page = store.query(empty_filter(), None, page.next_cursor, 2).unwrap();
+        let page = store
+            .query(empty_filter(), None, page.next_cursor, 2)
+            .unwrap();
         assert_eq!(page.total, None);
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].file_name, "a.png");
 
-        let page = store.query(empty_filter(), None, page.next_cursor, 2).unwrap();
+        let page = store
+            .query(empty_filter(), None, page.next_cursor, 2)
+            .unwrap();
         assert!(page.items.is_empty());
         assert!(page.next_cursor.is_none());
     }
@@ -1511,14 +1636,17 @@ mod tests {
             ])
             .unwrap();
 
-        let page = store.query(equals(&["ProcessName"], json!("firefox")), None, None, 50).unwrap();
+        let page = store
+            .query(equals(&["ProcessName"], json!("firefox")), None, None, 50)
+            .unwrap();
         assert_eq!(page.total, Some(2));
         assert_eq!(page.items.len(), 2);
-        assert!(page.items.iter().all(|item| item
-            .tags
-            .as_ref()
-            .and_then(|t| t.get("ProcessName"))
-            .is_some()));
+        assert!(page.items.iter().all(|item| {
+            item.tags
+                .as_ref()
+                .and_then(|t| t.get("ProcessName"))
+                .is_some()
+        }));
     }
 
     #[test]
@@ -1539,7 +1667,12 @@ mod tests {
             .unwrap();
 
         let page = store
-            .query(equals(&["Windows", "Window Name"], json!("firefox")), None, None, 50)
+            .query(
+                equals(&["Windows", "Window Name"], json!("firefox")),
+                None,
+                None,
+                50,
+            )
             .unwrap();
         assert_eq!(page.total, Some(1));
         assert_eq!(page.items[0].file_name, "a.png");
@@ -1563,7 +1696,9 @@ mod tests {
         let mut cursor = None;
         let mut total = None;
         loop {
-            let page = store.query(filter.clone(), None, cursor.clone(), 1).unwrap();
+            let page = store
+                .query(filter.clone(), None, cursor.clone(), 1)
+                .unwrap();
             if cursor.is_none() {
                 total = page.total;
             }
@@ -1581,9 +1716,13 @@ mod tests {
     #[test]
     fn delete_and_upload_result() {
         let store = temp_store();
-        store.insert_batch(vec![entry("a.png", 100, process("firefox"))]).unwrap();
+        store
+            .insert_batch(vec![entry("a.png", 100, process("firefox"))])
+            .unwrap();
 
-        store.set_upload_result("a.png", "Imgur", "https://example.com/a.png").unwrap();
+        store
+            .set_upload_result("a.png", "Imgur", "https://example.com/a.png")
+            .unwrap();
         let saved = store.get_by_file_name("a.png").unwrap().unwrap();
         assert_eq!(saved.host.as_deref(), Some("Imgur"));
         assert_eq!(saved.url.as_deref(), Some("https://example.com/a.png"));
@@ -1603,12 +1742,23 @@ mod tests {
             .unwrap();
 
         let meta = store.tag_metadata().unwrap();
-        assert_eq!(meta.schema["ProcessName"], json!({ "type": "string", "isArray": false }));
+        assert_eq!(
+            meta.schema["ProcessName"],
+            json!({ "type": "string", "isArray": false })
+        );
         // The virtual $file fields are always present in the schema.
-        assert_eq!(meta.schema["$file"]["type"]["Type"], json!({ "type": "string", "isArray": false }));
-        assert_eq!(meta.schema["$file"]["type"]["Size"], json!({ "type": "byteSize", "isArray": false }));
+        assert_eq!(
+            meta.schema["$file"]["type"]["Type"],
+            json!({ "type": "string", "isArray": false })
+        );
+        assert_eq!(
+            meta.schema["$file"]["type"]["Size"],
+            json!({ "type": "byteSize", "isArray": false })
+        );
 
-        let suggestions = store.suggest_tag_values(&["ProcessName".to_string()], "").unwrap();
+        let suggestions = store
+            .suggest_tag_values(&["ProcessName".to_string()], "")
+            .unwrap();
         assert_eq!(suggestions[0].value, json!("firefox"));
         assert_eq!(suggestions[0].count, 2);
     }
@@ -1617,17 +1767,32 @@ mod tests {
     fn tag_metadata_reports_time_and_date_time_fields() {
         let store = temp_store();
         store
-            .insert_batch(vec![entry("a.png", 100, HashMap::from([
-                ("Duration".to_string(), TagValue::time_millis(5000)),
-                ("CapturedAt".to_string(), TagValue::date_time_millis(1_737_000_000_000)),
-            ]))])
+            .insert_batch(vec![entry(
+                "a.png",
+                100,
+                HashMap::from([
+                    ("Duration".to_string(), TagValue::time_millis(5000)),
+                    (
+                        "CapturedAt".to_string(),
+                        TagValue::date_time_millis(1_737_000_000_000),
+                    ),
+                ]),
+            )])
             .unwrap();
 
         let meta = store.tag_metadata().unwrap();
-        assert_eq!(meta.schema["Duration"], json!({ "type": "time", "isArray": false }));
-        assert_eq!(meta.schema["CapturedAt"], json!({ "type": "dateTime", "isArray": false }));
+        assert_eq!(
+            meta.schema["Duration"],
+            json!({ "type": "time", "isArray": false })
+        );
+        assert_eq!(
+            meta.schema["CapturedAt"],
+            json!({ "type": "dateTime", "isArray": false })
+        );
 
-        let page = store.query(equals(&["Duration"], json!(5000)), None, None, 10).unwrap();
+        let page = store
+            .query(equals(&["Duration"], json!(5000)), None, None, 10)
+            .unwrap();
         assert_eq!(page.items[0].file_name, "a.png");
     }
 
@@ -1645,7 +1810,9 @@ mod tests {
         store.delete_with_file("a.png").unwrap();
         store.delete_with_file("c.png").unwrap();
 
-        let values = store.suggest_tag_values(&["ProcessName".to_string()], "").unwrap();
+        let values = store
+            .suggest_tag_values(&["ProcessName".to_string()], "")
+            .unwrap();
         // firefox drops to 1; chrome hits 0 and is pruned.
         assert_eq!(values.len(), 1);
         assert_eq!(values[0].value, json!("firefox"));
@@ -1666,18 +1833,29 @@ mod tests {
                 [],
             )
             .unwrap();
-            conn.execute("INSERT INTO meta (key, value) VALUES ('metadata_status', 'built')", []).unwrap();
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('metadata_status', 'built')",
+                [],
+            )
+            .unwrap();
         }
 
         let store = HistoryStore::new(dir).unwrap();
         let meta = store.tag_metadata().unwrap();
-        assert_eq!(meta.schema["ProcessName"], json!({ "type": "string", "isArray": false }));
-        let suggestions = store.suggest_tag_values(&["ProcessName".to_string()], "").unwrap();
+        assert_eq!(
+            meta.schema["ProcessName"],
+            json!({ "type": "string", "isArray": false })
+        );
+        let suggestions = store
+            .suggest_tag_values(&["ProcessName".to_string()], "")
+            .unwrap();
         assert_eq!(suggestions[0].value, json!("firefox"));
         assert_eq!(suggestions[0].count, 1);
 
         // The rebuild also populated tag_index: an exact filter finds the row.
-        let page = store.query(equals(&["ProcessName"], json!("firefox")), None, None, 10).unwrap();
+        let page = store
+            .query(equals(&["ProcessName"], json!("firefox")), None, None, 10)
+            .unwrap();
         assert_eq!(page.total, Some(1));
         assert_eq!(page.items[0].file_name, "x.png");
     }
@@ -1717,9 +1895,13 @@ mod tests {
 
         store.delete_with_file("a.png").unwrap();
 
-        let page = store.query(equals(&["ProcessName"], json!("firefox")), None, None, 10).unwrap();
+        let page = store
+            .query(equals(&["ProcessName"], json!("firefox")), None, None, 10)
+            .unwrap();
         assert_eq!(page.total, Some(0));
-        let page = store.query(equals(&["ProcessName"], json!("chrome")), None, None, 10).unwrap();
+        let page = store
+            .query(equals(&["ProcessName"], json!("chrome")), None, None, 10)
+            .unwrap();
         assert_eq!(page.total, Some(1));
     }
 
@@ -1728,10 +1910,18 @@ mod tests {
         let store = temp_store();
         let image = RgbaImage::new(2, 2);
         let saved = store
-            .save_rendered(&image, Some(process("firefox")), None, None, ScreenshotImageFormat::Png)
+            .save_rendered(
+                &image,
+                Some(process("firefox")),
+                None,
+                None,
+                ScreenshotImageFormat::Png,
+            )
             .unwrap();
 
-        let page = store.query(equals(&["ProcessName"], json!("firefox")), None, None, 10).unwrap();
+        let page = store
+            .query(equals(&["ProcessName"], json!("firefox")), None, None, 10)
+            .unwrap();
         assert_eq!(page.total, Some(1));
         assert_eq!(page.items[0].file_name, saved.file_name);
 
@@ -1749,28 +1939,54 @@ mod tests {
         let store = temp_store();
 
         let rows: Vec<(String, Option<HashMap<String, TagValue>>, Option<u64>)> = vec![
-            ("firefox.png".into(), Some(HashMap::from([
-                ("ProcessName".to_string(), TagValue::String("firefox".to_string())),
-                ("Timestamp".to_string(), TagValue::Int(1500)),
-                ("Focused".to_string(), TagValue::Bool(true)),
-                ("Duration".to_string(), TagValue::time_millis(5000)),
-                ("CapturedAt".to_string(), TagValue::date_time_millis(1_737_000_000_000)),
-            ])), Some(1500)),
-            ("code.png".into(), Some(HashMap::from([
-                ("ProcessName".to_string(), TagValue::String("Code".to_string())),
-                ("Timestamp".to_string(), TagValue::Int(900)),
-                ("Focused".to_string(), TagValue::Bool(false)),
-                ("Windows".to_string(), TagValue::MapArray(vec![
-                    HashMap::from([
-                        ("Window Name".to_string(), TagValue::String("rosemyne - Visual Studio Code".to_string())),
-                        ("Screenshot Percentage".to_string(), TagValue::Float(0.75)),
-                    ]),
-                    HashMap::from([
-                        ("Window Name".to_string(), TagValue::String("firefox".to_string())),
-                        ("Screenshot Percentage".to_string(), TagValue::Float(0.25)),
-                    ]),
+            (
+                "firefox.png".into(),
+                Some(HashMap::from([
+                    (
+                        "ProcessName".to_string(),
+                        TagValue::String("firefox".to_string()),
+                    ),
+                    ("Timestamp".to_string(), TagValue::Int(1500)),
+                    ("Focused".to_string(), TagValue::Bool(true)),
+                    ("Duration".to_string(), TagValue::time_millis(5000)),
+                    (
+                        "CapturedAt".to_string(),
+                        TagValue::date_time_millis(1_737_000_000_000),
+                    ),
                 ])),
-            ])), Some(3000)),
+                Some(1500),
+            ),
+            (
+                "code.png".into(),
+                Some(HashMap::from([
+                    (
+                        "ProcessName".to_string(),
+                        TagValue::String("Code".to_string()),
+                    ),
+                    ("Timestamp".to_string(), TagValue::Int(900)),
+                    ("Focused".to_string(), TagValue::Bool(false)),
+                    (
+                        "Windows".to_string(),
+                        TagValue::MapArray(vec![
+                            HashMap::from([
+                                (
+                                    "Window Name".to_string(),
+                                    TagValue::String("rosemyne - Visual Studio Code".to_string()),
+                                ),
+                                ("Screenshot Percentage".to_string(), TagValue::Float(0.75)),
+                            ]),
+                            HashMap::from([
+                                (
+                                    "Window Name".to_string(),
+                                    TagValue::String("firefox".to_string()),
+                                ),
+                                ("Screenshot Percentage".to_string(), TagValue::Float(0.25)),
+                            ]),
+                        ]),
+                    ),
+                ])),
+                Some(3000),
+            ),
             ("empty.png".into(), Some(HashMap::new()), Some(750)),
             ("untagged.png".into(), None, Some(500)),
         ];
@@ -1830,36 +2046,72 @@ mod tests {
             condition(&["$file", "Size"], 1, vec![json!(1500)]),
             condition(&["$file", "Size"], 2, vec![json!(1000)]),
             condition(&["$file", "Size"], 5, vec![json!(750)]),
-            group(1, &[], vec![
-                raw_condition(&["ProcessName"], 0, vec![json!("firefox")]),
-                raw_condition(&["$file", "Name"], 6, vec![json!("untagged")]),
-            ]),
+            group(
+                1,
+                &[],
+                vec![
+                    raw_condition(&["ProcessName"], 0, vec![json!("firefox")]),
+                    raw_condition(&["$file", "Name"], 6, vec![json!("untagged")]),
+                ],
+            ),
             // Scoped groups: only the same `Windows` element may satisfy every child.
-            group(0, &["Windows"], vec![
-                raw_condition(&["Window Name"], 0, vec![json!("firefox")]),
-                raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
-            ]),
-            group(0, &["Windows"], vec![
-                raw_condition(&["Window Name"], 6, vec![json!("Studio")]),
-                raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
-            ]),
-            group(1, &["Windows"], vec![
-                raw_condition(&["Window Name"], 0, vec![json!("firefox")]),
-                raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
-            ]),
-            group(0, &["Windows"], vec![
-                raw_condition(&["Window Name"], 1, vec![json!("firefox")]),
-                raw_condition(&["Screenshot Percentage"], 3, vec![json!(0.5)]),
-            ]),
-            group(0, &["Windows"], vec![raw_condition(&["Window Name"], 10, vec![json!("ffx")])]),
-            group(0, &["Windows"], vec![raw_condition(&["Missing"], 1, vec![json!("x")])]),
-            group(0, &[], vec![
-                group(0, &["Windows"], vec![
+            group(
+                0,
+                &["Windows"],
+                vec![
                     raw_condition(&["Window Name"], 0, vec![json!("firefox")]),
-                    raw_condition(&["Screenshot Percentage"], 5, vec![json!(0.25)]),
-                ]),
-                raw_condition(&["ProcessName"], 0, vec![json!("Code")]),
-            ]),
+                    raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
+                ],
+            ),
+            group(
+                0,
+                &["Windows"],
+                vec![
+                    raw_condition(&["Window Name"], 6, vec![json!("Studio")]),
+                    raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
+                ],
+            ),
+            group(
+                1,
+                &["Windows"],
+                vec![
+                    raw_condition(&["Window Name"], 0, vec![json!("firefox")]),
+                    raw_condition(&["Screenshot Percentage"], 2, vec![json!(0.5)]),
+                ],
+            ),
+            group(
+                0,
+                &["Windows"],
+                vec![
+                    raw_condition(&["Window Name"], 1, vec![json!("firefox")]),
+                    raw_condition(&["Screenshot Percentage"], 3, vec![json!(0.5)]),
+                ],
+            ),
+            group(
+                0,
+                &["Windows"],
+                vec![raw_condition(&["Window Name"], 10, vec![json!("ffx")])],
+            ),
+            group(
+                0,
+                &["Windows"],
+                vec![raw_condition(&["Missing"], 1, vec![json!("x")])],
+            ),
+            group(
+                0,
+                &[],
+                vec![
+                    group(
+                        0,
+                        &["Windows"],
+                        vec![
+                            raw_condition(&["Window Name"], 0, vec![json!("firefox")]),
+                            raw_condition(&["Screenshot Percentage"], 5, vec![json!(0.25)]),
+                        ],
+                    ),
+                    raw_condition(&["ProcessName"], 0, vec![json!("Code")]),
+                ],
+            ),
         ];
 
         for filter in filters {
@@ -1889,10 +2141,21 @@ mod tests {
                 .collect();
 
             let page = store.query(filter.clone(), None, None, 50).unwrap();
-            let actual: Vec<&str> = page.items.iter().map(|item| item.file_name.as_str()).collect();
+            let actual: Vec<&str> = page
+                .items
+                .iter()
+                .map(|item| item.file_name.as_str())
+                .collect();
 
-            assert_eq!(actual, expected, "filter {filter:?} diverged from reference eval");
-            assert_eq!(page.total, Some(expected.len() as u64), "count diverged for {filter:?}");
+            assert_eq!(
+                actual, expected,
+                "filter {filter:?} diverged from reference eval"
+            );
+            assert_eq!(
+                page.total,
+                Some(expected.len() as u64),
+                "count diverged for {filter:?}"
+            );
         }
     }
 
@@ -1911,7 +2174,9 @@ mod tests {
             let mut names = Vec::new();
             let mut cursor = None;
             loop {
-                let page = store.query(empty_filter(), Some(sort), cursor.clone(), 1).unwrap();
+                let page = store
+                    .query(empty_filter(), Some(sort), cursor.clone(), 1)
+                    .unwrap();
                 if page.items.is_empty() {
                     break;
                 }
@@ -1921,13 +2186,22 @@ mod tests {
             names
         };
 
-        let asc = HistorySort { field: SortField::Name, direction: SortDirection::Asc };
+        let asc = HistorySort {
+            field: SortField::Name,
+            direction: SortDirection::Asc,
+        };
         assert_eq!(walk(asc), vec!["apple.png", "Banana.png", "cherry.png"]);
 
-        let desc = HistorySort { field: SortField::Name, direction: SortDirection::Desc };
+        let desc = HistorySort {
+            field: SortField::Name,
+            direction: SortDirection::Desc,
+        };
         assert_eq!(walk(desc), vec!["cherry.png", "Banana.png", "apple.png"]);
 
-        let oldest = HistorySort { field: SortField::Date, direction: SortDirection::Asc };
+        let oldest = HistorySort {
+            field: SortField::Date,
+            direction: SortDirection::Asc,
+        };
         assert_eq!(walk(oldest), vec!["Banana.png", "apple.png", "cherry.png"]);
     }
 
@@ -1955,10 +2229,17 @@ mod tests {
         // LIKE wildcards in the query are literals, not patterns.
         assert!(store.suggest_tag_values(&path, "%").unwrap().is_empty());
 
-        let types = store.suggest_tag_values(&["$file".to_string(), "Type".to_string()], "").unwrap();
-        assert_eq!((types[0].value.clone(), types[0].count), (json!("image"), 3));
+        let types = store
+            .suggest_tag_values(&["$file".to_string(), "Type".to_string()], "")
+            .unwrap();
+        assert_eq!(
+            (types[0].value.clone(), types[0].count),
+            (json!("image"), 3)
+        );
 
-        let names = store.suggest_tag_values(&["$file".to_string(), "Name".to_string()], "a.").unwrap();
+        let names = store
+            .suggest_tag_values(&["$file".to_string(), "Name".to_string()], "a.")
+            .unwrap();
         assert_eq!(names.len(), 1);
         assert_eq!(names[0].value, json!("a.png"));
     }
@@ -1973,9 +2254,13 @@ mod tests {
             ]
         });
 
-        let expand = |template: &str| expand_file_name_template(Some(template), now, Some(&tags), 10, 20);
+        let expand =
+            |template: &str| expand_file_name_template(Some(template), now, Some(&tags), 10, 20);
 
-        assert_eq!(expand("${process}-${year}${month}${day}"), "chrome-20260705");
+        assert_eq!(
+            expand("${process}-${year}${month}${day}"),
+            "chrome-20260705"
+        );
         assert_eq!(expand("${width}x${height}"), "10x20");
         // Illegal filename characters from the window title become dashes.
         assert_eq!(expand("${windowTitle}"), "Tab- a-b-");
@@ -1993,7 +2278,10 @@ mod tests {
         assert!(default.starts_with("chrome_"));
 
         // No tags → the process part is empty but the name never is.
-        assert_eq!(expand_file_name_template(Some("${process}"), now, None, 10, 20), "screeny");
+        assert_eq!(
+            expand_file_name_template(Some("${process}"), now, None, 10, 20),
+            "screeny"
+        );
     }
 
     #[test]
@@ -2014,7 +2302,10 @@ mod tests {
         assert_eq!(expand("${year} ${windowTitle} ${month}"), "2026 07");
 
         // Several empty tokens in a row still collapse to a single separator.
-        assert_eq!(expand("${year}_${process}_${windowTitle}_${month}"), "2026_07");
+        assert_eq!(
+            expand("${year}_${process}_${windowTitle}_${month}"),
+            "2026_07"
+        );
 
         // Separators that aren't next to an empty token are left alone.
         assert_eq!(expand("${year}--${month}"), "2026--07");
@@ -2033,7 +2324,12 @@ mod tests {
             base.join("files").join("2026-07")
         );
         assert_eq!(
-            expand_save_dir(base, Some("${year}-${month}/${type}"), now, HistoryItemType::Video),
+            expand_save_dir(
+                base,
+                Some("${year}-${month}/${type}"),
+                now,
+                HistoryItemType::Video
+            ),
             base.join("files").join("2026-07").join("video")
         );
         // Templates cannot escape files/.
@@ -2048,10 +2344,16 @@ mod tests {
         let store = temp_store();
         let mut video = entry("clip.mp4", 100, HashMap::new());
         video.item_type = HistoryItemType::Video;
-        store.insert_batch(vec![video, entry("a.png", 200, HashMap::new())]).unwrap();
+        store
+            .insert_batch(vec![video, entry("a.png", 200, HashMap::new())])
+            .unwrap();
 
         let page = store.query(empty_filter(), None, None, 50).unwrap();
-        let clip = page.items.iter().find(|i| i.file_name == "clip.mp4").unwrap();
+        let clip = page
+            .items
+            .iter()
+            .find(|i| i.file_name == "clip.mp4")
+            .unwrap();
         assert_eq!(clip.item_type, HistoryItemType::Video);
         let png = page.items.iter().find(|i| i.file_name == "a.png").unwrap();
         assert_eq!(png.item_type, HistoryItemType::Image);
@@ -2061,17 +2363,29 @@ mod tests {
     fn import_file_copies_classifies_and_records() {
         let store = temp_store();
 
-        let mp4 = std::env::temp_dir().join(format!("rosemyne-import-{}.mp4", rand::random::<u64>()));
+        let mp4 =
+            std::env::temp_dir().join(format!("rosemyne-import-{}.mp4", rand::random::<u64>()));
         std::fs::write(&mp4, b"video-bytes").unwrap();
-        let zip = std::env::temp_dir().join(format!("rosemyne-import-{}.zip", rand::random::<u64>()));
+        let zip =
+            std::env::temp_dir().join(format!("rosemyne-import-{}.zip", rand::random::<u64>()));
         std::fs::write(&zip, b"zip-bytes").unwrap();
 
         let video = store.import_file(&mp4, Some("vids")).unwrap().unwrap();
         assert_eq!(video.item_type, HistoryItemType::Video);
         assert_eq!(std::fs::read(&video.file_path).unwrap(), b"video-bytes");
-        assert!(video.file_path.to_string_lossy().replace('\\', "/").contains("/files/vids/"));
+        assert!(
+            video
+                .file_path
+                .to_string_lossy()
+                .replace('\\', "/")
+                .contains("/files/vids/")
+        );
         assert_eq!(
-            store.get_by_file_name(&video.file_name).unwrap().unwrap().item_type,
+            store
+                .get_by_file_name(&video.file_name)
+                .unwrap()
+                .unwrap()
+                .item_type,
             HistoryItemType::Video
         );
 
@@ -2086,22 +2400,30 @@ mod tests {
     fn import_file_skips_files_already_in_storage() {
         let store = temp_store();
 
-        let mp4 = std::env::temp_dir().join(format!("rosemyne-import-{}.mp4", rand::random::<u64>()));
+        let mp4 =
+            std::env::temp_dir().join(format!("rosemyne-import-{}.mp4", rand::random::<u64>()));
         std::fs::write(&mp4, b"video-bytes").unwrap();
 
         let video = store.import_file(&mp4, None).unwrap().unwrap();
-        let count_after_first_import = store.query(empty_filter(), None, None, 50).unwrap().items.len();
+        let count_after_first_import = store
+            .query(empty_filter(), None, None, 50)
+            .unwrap()
+            .items
+            .len();
 
         // Re-"importing" the file we just copied in (e.g. a native drag of one
         // of our own cards dropped back onto the window) must be a no-op.
         let reimported = store.import_file(&video.file_path, None).unwrap();
         assert!(reimported.is_none());
         assert_eq!(
-            store.query(empty_filter(), None, None, 50).unwrap().items.len(),
+            store
+                .query(empty_filter(), None, None, 50)
+                .unwrap()
+                .items
+                .len(),
             count_after_first_import
         );
 
         std::fs::remove_file(&mp4).ok();
     }
 }
-

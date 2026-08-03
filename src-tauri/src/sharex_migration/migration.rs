@@ -88,7 +88,10 @@ pub fn run_migration(
 
     // Copy History.db to a staging file so SQLite never touches the original.
     std::fs::create_dir_all(&base_path)?;
-    let staging_db = base_path.join(format!("sharex-history-{}.db", Utc::now().timestamp_millis()));
+    let staging_db = base_path.join(format!(
+        "sharex-history-{}.db",
+        Utc::now().timestamp_millis()
+    ));
     std::fs::copy(&db_path, &staging_db)?;
 
     let result = process_database(
@@ -179,7 +182,12 @@ fn process_database(
         // Same destination layout as a fresh capture/import: organized under
         // the configured save path template, keyed by each file's own (original
         // ShareX) date rather than the migration's run time.
-        let dir = expand_save_dir(base_path, upload_template, date_time.with_timezone(&Local), item_type);
+        let dir = expand_save_dir(
+            base_path,
+            upload_template,
+            date_time.with_timezone(&Local),
+            item_type,
+        );
         // A dry run must not touch the filesystem; the real run creates dirs
         // lazily here since they can differ per row.
         if !dry_run && std::fs::create_dir_all(&dir).is_err() {
@@ -201,7 +209,8 @@ fn process_database(
                             window_entry.insert("Window Name".to_string(), TagValue::String(value));
                         }
                         "ProcessName" => {
-                            window_entry.insert("Process Name".to_string(), TagValue::String(value));
+                            window_entry
+                                .insert("Process Name".to_string(), TagValue::String(value));
                         }
                         _ => {
                             tags.insert(key, TagValue::String(value));
@@ -211,7 +220,10 @@ fn process_database(
             }
         }
         if !window_entry.is_empty() {
-            tags.insert("Windows".to_string(), TagValue::MapArray(vec![window_entry]));
+            tags.insert(
+                "Windows".to_string(),
+                TagValue::MapArray(vec![window_entry]),
+            );
         }
         if let Some(shortened) = row.shortened_url.clone().filter(|s| !s.is_empty()) {
             tags.insert("shortenedUrl".to_string(), TagValue::String(shortened));
@@ -340,10 +352,7 @@ fn resolve_source(
 
 fn unique_name(desired: &str, used: &mut HashSet<String>, images_dir: &Path) -> String {
     let path = Path::new(desired);
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("image");
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
     let ext = path.extension().and_then(|e| e.to_str());
 
     let mut candidate = desired.to_string();
@@ -398,7 +407,11 @@ mod tests {
     fn parses_dotnet_offset_timestamp() {
         // ShareX "o" format: 7-digit fractional seconds + explicit offset.
         let dt = parse_sharex_datetime("2019-07-30T16:46:48.2659372+03:00").unwrap();
-        assert_eq!(dt, Utc.with_ymd_and_hms(2019, 7, 30, 13, 46, 48).unwrap() + chrono::Duration::nanoseconds(265_937_200));
+        assert_eq!(
+            dt,
+            Utc.with_ymd_and_hms(2019, 7, 30, 13, 46, 48).unwrap()
+                + chrono::Duration::nanoseconds(265_937_200)
+        );
     }
 
     #[test]
@@ -414,11 +427,23 @@ mod tests {
 
     #[test]
     fn classifies_migrated_extensions() {
-        assert_eq!(HistoryItemType::from_extension("PNG"), Some(HistoryItemType::Image));
-        assert_eq!(HistoryItemType::from_extension("jpeg"), Some(HistoryItemType::Image));
+        assert_eq!(
+            HistoryItemType::from_extension("PNG"),
+            Some(HistoryItemType::Image)
+        );
+        assert_eq!(
+            HistoryItemType::from_extension("jpeg"),
+            Some(HistoryItemType::Image)
+        );
         // Videos are now imported (previously skipped).
-        assert_eq!(HistoryItemType::from_extension("mp4"), Some(HistoryItemType::Video));
-        assert_eq!(HistoryItemType::from_extension("mkv"), Some(HistoryItemType::Video));
+        assert_eq!(
+            HistoryItemType::from_extension("mp4"),
+            Some(HistoryItemType::Video)
+        );
+        assert_eq!(
+            HistoryItemType::from_extension("mkv"),
+            Some(HistoryItemType::Video)
+        );
         // Unsupported types are skipped in the migration.
         assert_eq!(HistoryItemType::from_extension("txt"), None);
     }

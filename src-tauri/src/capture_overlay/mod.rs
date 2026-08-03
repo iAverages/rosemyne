@@ -27,13 +27,20 @@ pub fn create_overlay_windows(app_handle: &AppHandle) {
     });
 
     if let Err(err) = result {
-        eprintln!("Failed to schedule the capture overlay windows creation: {}", err);
+        eprintln!(
+            "Failed to schedule the capture overlay windows creation: {}",
+            err
+        );
     }
 }
 
 /// Shows the border ring and status HUD around the region, both excluded from
 /// capture. Callers emit their own feature-specific "overlay-shown" event.
-pub fn show_overlay_windows(app_handle: &AppHandle, region: WindowBounds, monitors: Vec<WindowBounds>) {
+pub fn show_overlay_windows(
+    app_handle: &AppHandle,
+    region: WindowBounds,
+    monitors: Vec<WindowBounds>,
+) {
     let handle = app_handle.clone();
 
     let result = app_handle.run_on_main_thread(move || {
@@ -42,7 +49,10 @@ pub fn show_overlay_windows(app_handle: &AppHandle, region: WindowBounds, monito
     });
 
     if let Err(err) = result {
-        eprintln!("Failed to schedule the capture overlay windows show: {}", err);
+        eprintln!(
+            "Failed to schedule the capture overlay windows show: {}",
+            err
+        );
     }
 }
 
@@ -204,7 +214,10 @@ pub(crate) fn exclude_from_capture(window: &tauri::WebviewWindow) {
     match window.hwnd() {
         Ok(hwnd) => unsafe {
             if let Err(err) = SetWindowDisplayAffinity(HWND(hwnd.0 as _), WDA_EXCLUDEFROMCAPTURE) {
-                eprintln!("Failed to exclude the capture overlay from capture: {}", err);
+                eprintln!(
+                    "Failed to exclude the capture overlay from capture: {}",
+                    err
+                );
             }
         },
         Err(err) => eprintln!("Failed to get the capture overlay window handle: {}", err),
@@ -224,7 +237,10 @@ pub(crate) fn disable_window_dragging<R: tauri::Runtime>(window: &tauri::Webview
         Ok(hwnd) => unsafe {
             let _ = SetWindowSubclass(HWND(hwnd.0 as _), Some(no_drag_subclass_proc), 1, 0);
         },
-        Err(err) => eprintln!("Failed to get the window handle to disable dragging: {}", err),
+        Err(err) => eprintln!(
+            "Failed to get the window handle to disable dragging: {}",
+            err
+        ),
     }
 }
 

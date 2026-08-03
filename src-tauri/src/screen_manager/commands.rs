@@ -246,7 +246,11 @@ pub async fn begin_image_edit(
         .add_screenshot_with_window_tags(image, window_tags)
         .map_err(|err| err.to_string())?;
 
-    Ok(ImageEditSession { image_id, width, height })
+    Ok(ImageEditSession {
+        image_id,
+        width,
+        height,
+    })
 }
 
 /// Drops the temp image `begin_image_edit` staged, for an edit the user

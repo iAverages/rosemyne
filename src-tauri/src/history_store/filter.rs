@@ -100,7 +100,9 @@ pub fn eval(node: &FilterNode, tags: &Value) -> bool {
 /// millisecond number, produced by `TagValue::time_millis`/`date_time_millis`.
 /// Everything else in `tags` stays a plain JSON scalar/object/array.
 pub(super) fn marker_scalar(value: &Value) -> Option<(&'static str, &Value)> {
-    let Value::Object(map) = value else { return None };
+    let Value::Object(map) = value else {
+        return None;
+    };
     if map.len() != 1 {
         return None;
     }
@@ -184,7 +186,10 @@ fn apply_operation(operation: u8, filter: &Value, actual: &Candidate) -> bool {
     };
 
     if let (Value::Number(a), Value::Number(f)) = (actual, filter) {
-        let (a, f) = (a.as_f64().unwrap_or(f64::NAN), f.as_f64().unwrap_or(f64::NAN));
+        let (a, f) = (
+            a.as_f64().unwrap_or(f64::NAN),
+            f.as_f64().unwrap_or(f64::NAN),
+        );
         match operation {
             GREATER_THAN => return a > f,
             GREATER_OR_EQUAL => return a >= f,
@@ -283,7 +288,14 @@ pub fn register_filter_match(conn: &Connection, slot: FilterSlot) -> rusqlite::R
 
             Ok(eval(
                 &filter,
-                &augment_tags(tags, &file_name, &file_path, &item_type, date_time_ms, file_size),
+                &augment_tags(
+                    tags,
+                    &file_name,
+                    &file_path,
+                    &item_type,
+                    date_time_ms,
+                    file_size,
+                ),
             ))
         },
     )
@@ -326,33 +338,69 @@ mod tests {
     #[test]
     fn equals_and_not_equals() {
         let tags = json!({ "ProcessName": "firefox" });
-        assert!(matches(&cond(&["ProcessName"], EQUALS, vec![json!("firefox")]), tags.clone()));
-        assert!(!matches(&cond(&["ProcessName"], EQUALS, vec![json!("chrome")]), tags.clone()));
-        assert!(matches(&cond(&["ProcessName"], NOT_EQUALS, vec![json!("chrome")]), tags));
+        assert!(matches(
+            &cond(&["ProcessName"], EQUALS, vec![json!("firefox")]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["ProcessName"], EQUALS, vec![json!("chrome")]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["ProcessName"], NOT_EQUALS, vec![json!("chrome")]),
+            tags
+        ));
     }
 
     #[test]
     fn not_equals_matches_missing_key() {
         // Parity with the JS matcher: `undefined !== "x"` is true.
-        assert!(matches(&cond(&["Missing"], NOT_EQUALS, vec![json!("x")]), json!({})));
-        assert!(!matches(&cond(&["Missing"], EQUALS, vec![json!("x")]), json!({})));
+        assert!(matches(
+            &cond(&["Missing"], NOT_EQUALS, vec![json!("x")]),
+            json!({})
+        ));
+        assert!(!matches(
+            &cond(&["Missing"], EQUALS, vec![json!("x")]),
+            json!({})
+        ));
     }
 
     #[test]
     fn numeric_ranges() {
         let tags = json!({ "Timestamp": 1500 });
-        assert!(matches(&cond(&["Timestamp"], GREATER_THAN, vec![json!(1000)]), tags.clone()));
-        assert!(!matches(&cond(&["Timestamp"], LESS_THAN, vec![json!(1000)]), tags.clone()));
-        assert!(matches(&cond(&["Timestamp"], GREATER_OR_EQUAL, vec![json!(1500)]), tags));
+        assert!(matches(
+            &cond(&["Timestamp"], GREATER_THAN, vec![json!(1000)]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["Timestamp"], LESS_THAN, vec![json!(1000)]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["Timestamp"], GREATER_OR_EQUAL, vec![json!(1500)]),
+            tags
+        ));
     }
 
     #[test]
     fn string_ops() {
         let tags = json!({ "WindowTitle": "rosemyne - Visual Studio Code" });
-        assert!(matches(&cond(&["WindowTitle"], CONTAINS, vec![json!("Visual")]), tags.clone()));
-        assert!(matches(&cond(&["WindowTitle"], STARTS_WITH, vec![json!("rose")]), tags.clone()));
-        assert!(matches(&cond(&["WindowTitle"], ENDS_WITH, vec![json!("Code")]), tags.clone()));
-        assert!(!matches(&cond(&["WindowTitle"], NOT_CONTAINS, vec![json!("rose")]), tags));
+        assert!(matches(
+            &cond(&["WindowTitle"], CONTAINS, vec![json!("Visual")]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["WindowTitle"], STARTS_WITH, vec![json!("rose")]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["WindowTitle"], ENDS_WITH, vec![json!("Code")]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["WindowTitle"], NOT_CONTAINS, vec![json!("rose")]),
+            tags
+        ));
     }
 
     #[test]
@@ -364,27 +412,61 @@ mod tests {
                 { "Window Name": "firefox", "Process Name": "firefox" },
             ]
         });
-        assert!(matches(&cond(&["Windows", "Window Name"], EQUALS, vec![json!("firefox")]), tags.clone()));
-        assert!(!matches(&cond(&["Windows", "Window Name"], EQUALS, vec![json!("chrome")]), tags));
+        assert!(matches(
+            &cond(&["Windows", "Window Name"], EQUALS, vec![json!("firefox")]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["Windows", "Window Name"], EQUALS, vec![json!("chrome")]),
+            tags
+        ));
     }
 
     #[test]
     fn time_and_date_time_markers_resolve_as_numbers() {
         let tags = json!({ "Duration": { "$time": 5000 }, "CapturedAt": { "$dateTime": 1_737_000_000_000i64 } });
-        assert!(matches(&cond(&["Duration"], EQUALS, vec![json!(5000)]), tags.clone()));
-        assert!(matches(&cond(&["Duration"], GREATER_THAN, vec![json!(1000)]), tags.clone()));
-        assert!(!matches(&cond(&["Duration"], LESS_THAN, vec![json!(1000)]), tags.clone()));
-        assert!(matches(&cond(&["CapturedAt"], LESS_OR_EQUAL, vec![json!(1_737_000_000_000i64)]), tags.clone()));
-        assert!(matches(&cond(&["CapturedAt"], NOT_EQUALS, vec![json!(0)]), tags));
+        assert!(matches(
+            &cond(&["Duration"], EQUALS, vec![json!(5000)]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["Duration"], GREATER_THAN, vec![json!(1000)]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["Duration"], LESS_THAN, vec![json!(1000)]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(
+                &["CapturedAt"],
+                LESS_OR_EQUAL,
+                vec![json!(1_737_000_000_000i64)]
+            ),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["CapturedAt"], NOT_EQUALS, vec![json!(0)]),
+            tags
+        ));
     }
 
     #[test]
     fn fuzzy_threshold() {
         // Approximate (subsequence) fuzzy: an in-order character match passes.
         let tags = json!({ "WindowTitle": "firefox" });
-        assert!(matches(&cond(&["WindowTitle"], FUZZY, vec![json!("ffx")]), tags.clone()));
-        assert!(matches(&cond(&["WindowTitle"], FUZZY, vec![json!("")]), tags.clone()));
-        assert!(!matches(&cond(&["WindowTitle"], FUZZY, vec![json!("zzz")]), tags));
+        assert!(matches(
+            &cond(&["WindowTitle"], FUZZY, vec![json!("ffx")]),
+            tags.clone()
+        ));
+        assert!(matches(
+            &cond(&["WindowTitle"], FUZZY, vec![json!("")]),
+            tags.clone()
+        ));
+        assert!(!matches(
+            &cond(&["WindowTitle"], FUZZY, vec![json!("zzz")]),
+            tags
+        ));
     }
 
     #[test]
@@ -406,14 +488,22 @@ mod tests {
     #[test]
     fn group_and_or() {
         let tags = json!({ "a": "1", "b": "2" });
-        let and = group(0, &[], vec![
-            cond(&["a"], EQUALS, vec![json!("1")]),
-            cond(&["b"], EQUALS, vec![json!("2")]),
-        ]);
-        let or = group(RELATION_OR, &[], vec![
-            cond(&["a"], EQUALS, vec![json!("nope")]),
-            cond(&["b"], EQUALS, vec![json!("2")]),
-        ]);
+        let and = group(
+            0,
+            &[],
+            vec![
+                cond(&["a"], EQUALS, vec![json!("1")]),
+                cond(&["b"], EQUALS, vec![json!("2")]),
+            ],
+        );
+        let or = group(
+            RELATION_OR,
+            &[],
+            vec![
+                cond(&["a"], EQUALS, vec![json!("nope")]),
+                cond(&["b"], EQUALS, vec![json!("2")]),
+            ],
+        );
         assert!(matches(&and, tags.clone()));
         assert!(matches(&or, tags.clone()));
         // Empty group matches everything.
@@ -428,18 +518,26 @@ mod tests {
         ];
         // Unscoped, the two conditions are satisfied by different windows.
         assert!(matches(
-            &group(0, &[], vec![
-                cond(&["Windows", "Name"], EQUALS, vec![json!("firefox")]),
-                cond(&["Windows", "Percentage"], GREATER_THAN, vec![json!(0.5)]),
-            ]),
+            &group(
+                0,
+                &[],
+                vec![
+                    cond(&["Windows", "Name"], EQUALS, vec![json!("firefox")]),
+                    cond(&["Windows", "Percentage"], GREATER_THAN, vec![json!(0.5)]),
+                ]
+            ),
             windows()
         ));
         assert!(!matches(&group(0, &["Windows"], children), windows()));
         assert!(matches(
-            &group(0, &["Windows"], vec![
-                cond(&["Name"], EQUALS, vec![json!("code")]),
-                cond(&["Percentage"], GREATER_THAN, vec![json!(0.5)]),
-            ]),
+            &group(
+                0,
+                &["Windows"],
+                vec![
+                    cond(&["Name"], EQUALS, vec![json!("code")]),
+                    cond(&["Percentage"], GREATER_THAN, vec![json!(0.5)]),
+                ]
+            ),
             windows()
         ));
     }
@@ -447,17 +545,25 @@ mod tests {
     #[test]
     fn scoped_or_matches_any_element() {
         assert!(matches(
-            &group(RELATION_OR, &["Windows"], vec![
-                cond(&["Name"], EQUALS, vec![json!("firefox")]),
-                cond(&["Percentage"], GREATER_THAN, vec![json!(0.9)]),
-            ]),
+            &group(
+                RELATION_OR,
+                &["Windows"],
+                vec![
+                    cond(&["Name"], EQUALS, vec![json!("firefox")]),
+                    cond(&["Percentage"], GREATER_THAN, vec![json!(0.9)]),
+                ]
+            ),
             windows()
         ));
     }
 
     #[test]
     fn scope_without_candidates_does_not_match() {
-        let scoped = group(0, &["Windows"], vec![cond(&["Name"], NOT_EQUALS, vec![json!("x")])]);
+        let scoped = group(
+            0,
+            &["Windows"],
+            vec![cond(&["Name"], NOT_EQUALS, vec![json!("x")])],
+        );
         assert!(!matches(&scoped, json!({})));
         assert!(!matches(&scoped, json!({ "Windows": [] })));
         assert!(matches(&scoped, windows()));
@@ -473,13 +579,23 @@ mod tests {
                 { "Name": "firefox", "Tabs": [{ "Title": "docs", "Pinned": false }] },
             ]
         });
-        let filter = |window: &str, title: &str| group(0, &["Windows"], vec![
-            cond(&["Name"], EQUALS, vec![json!(window)]),
-            group(0, &["Tabs"], vec![
-                cond(&["Title"], EQUALS, vec![json!(title)]),
-                cond(&["Pinned"], EQUALS, vec![json!(true)]),
-            ]),
-        ]);
+        let filter = |window: &str, title: &str| {
+            group(
+                0,
+                &["Windows"],
+                vec![
+                    cond(&["Name"], EQUALS, vec![json!(window)]),
+                    group(
+                        0,
+                        &["Tabs"],
+                        vec![
+                            cond(&["Title"], EQUALS, vec![json!(title)]),
+                            cond(&["Pinned"], EQUALS, vec![json!(true)]),
+                        ],
+                    ),
+                ],
+            )
+        };
         assert!(matches(&filter("code", "main.rs"), tags.clone()));
         assert!(!matches(&filter("firefox", "main.rs"), tags.clone()));
         assert!(!matches(&filter("firefox", "docs"), tags));

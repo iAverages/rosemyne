@@ -182,7 +182,13 @@ pub async fn finish_recording(app_handle: &AppHandle) -> Result<(), RecordingErr
     let history_store = app_handle.state::<HistoryStoreHandler>().inner().clone();
 
     let entry = tauri::async_runtime::spawn_blocking(move || {
-        let ActiveRecording { session, temp_path, started_at_ms, fps, window_tags } = active;
+        let ActiveRecording {
+            session,
+            temp_path,
+            started_at_ms,
+            fps,
+            window_tags,
+        } = active;
 
         let with_audio = session.with_audio();
         let (width, height) = session.dimensions();
@@ -191,7 +197,10 @@ pub async fn finish_recording(app_handle: &AppHandle) -> Result<(), RecordingErr
 
         let tags = HashMap::from([
             ("Windows".to_owned(), TagValue::MapArray(window_tags)),
-            ("Timestamp".to_owned(), TagValue::date_time_millis(started_at_ms)),
+            (
+                "Timestamp".to_owned(),
+                TagValue::date_time_millis(started_at_ms),
+            ),
             ("Duration".to_owned(), TagValue::time_millis(duration_ms)),
             ("Fps".to_owned(), TagValue::Uint(fps as u128)),
             ("Audio".to_owned(), TagValue::Bool(with_audio)),
@@ -269,7 +278,11 @@ pub async fn is_recording(app_handle: &AppHandle) -> bool {
 /// Shows the shared capture overlay (border + HUD, `capture_overlay`) around
 /// the recorded region and resets the reused HUD page back to its
 /// "Starting…" state for a recording session specifically.
-fn show_recording_windows(app_handle: &AppHandle, region: WindowBounds, monitors: Vec<WindowBounds>) {
+fn show_recording_windows(
+    app_handle: &AppHandle,
+    region: WindowBounds,
+    monitors: Vec<WindowBounds>,
+) {
     capture_overlay::show_overlay_windows(app_handle, region, monitors);
     emit_on_main_thread!(app_handle, "recording://overlay-shown", ());
 }
